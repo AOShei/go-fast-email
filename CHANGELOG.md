@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.4.1 (2026-11-29)
+
+- **Pins go-fast-core v0.1.27 (was v0.1.13), go-fast-html v0.8.3 (was
+  v0.3.0) and go-fast-rtf v0.4.1 (was v0.2.0).** The command reads
+  HTML, Markdown and plain text bodies and attachments, and CSV, TSV,
+  notebook and EPUB attachments, with go-fast-html, and RTF ones with
+  go-fast-rtf, so it gets their releases since: among them core's
+  rules for spans (v0.1.26), under which taking a hidden passage's span
+  out gives the text the file shows.
+- Over the corpus (eml, mbox, msg, ics, vcf; dev and held-out), against
+  v0.4.0, in JSON, Markdown, and Markdown without content declared not
+  displayed: the same output but for one dev and one held-out file, in
+  JSON only, where a warning's message is worded as core words it now
+  (a `.msg` in big5: "398 byte sequences are not valid big5 and are read
+  as U+FFFD", where it said "appear as U+FFFD"). The command takes the
+  same time over the 256 dev files (0.47 to 0.50 s against 0.47 to 0.49
+  s of CPU).
+- **A correction:** go-fast-core's v0.1.26 changelog counts this library
+  in a comparison "with spans on". The command has no flag for spans, so
+  that part of the comparison measured nothing; this release's
+  comparison is the one above.
+
 ## v0.4.0 (2026-11-27)
 
 - **go-fast-core's shared packages** (core v0.1.13, was v0.1.4 in the
