@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.2 (2026-11-29)
+
+- **Pins go-fast-core v0.1.28, go-fast-html v0.8.4 and go-fast-rtf
+  v0.4.2** (were v0.1.27, v0.8.3 and v0.4.1). The command's HTML and RTF
+  bodies and attachments get their fixes: a line break in hidden text is
+  hidden and keeps the space shown before it, and the paragraphs of an
+  RTF footnote or comment are joined so that one hidden whole leaves no
+  empty line.
+- Over the corpus (eml, mbox, msg, ics, vcf; dev and held-out), against
+  v0.4.1, in JSON, Markdown, and Markdown without content declared not
+  displayed: no file changes. The command takes the same time over the
+  256 dev files (0.53 to 0.55 s against 0.52 to 0.56 s of CPU).
+- The README's status line gives the release.
+
 ## v0.4.1 (2026-11-29)
 
 - **Pins go-fast-core v0.1.27 (was v0.1.13), go-fast-html v0.8.3 (was
