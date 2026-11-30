@@ -24,3 +24,6 @@ go.work.sum
 *.swp
 *~
 .DS_Store
+
+# Benchmark tool built in place
+/bench/godoc/godoc
