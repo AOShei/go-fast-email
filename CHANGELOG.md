@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.3 (2026-11-30)
+
+- **Pins go-fast-core v0.1.31, go-fast-html v0.8.6 and go-fast-rtf
+  v0.4.3** (were v0.1.29, v0.8.5 and v0.4.2). Core v0.1.30 and v0.1.31
+  add `Lines.AddTable`, rewrite `clean.Plain` with the same result, and
+  keep `Append`'s text off the heap; html v0.8.6 and rtf v0.4.3 are
+  their pins of v0.1.31 alone. The command's output does not change.
+- Over the corpus with the command's default output, against v0.4.2: no
+  dev file (of 10,313) and no held-out file (of 3,414) changes.
+  User-space instructions over the 256 dev files (eml, mbox, msg, ics,
+  vcf), one command run per file: 1.768 to 1.770 billion against 1.776
+  to 1.784 billion, the same within the spread of runs.
+- The README's status line gives the release.
+
 ## v0.4.2 (2026-11-29)
 
 - **Pins go-fast-core v0.1.29, go-fast-html v0.8.5 and go-fast-rtf
