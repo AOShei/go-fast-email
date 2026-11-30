@@ -2,8 +2,10 @@
 
 ## v0.4.2 (2026-11-29)
 
-- **Pins go-fast-core v0.1.28, go-fast-html v0.8.4 and go-fast-rtf
-  v0.4.2** (were v0.1.27, v0.8.3 and v0.4.1). The command's HTML and RTF
+- **Pins go-fast-core v0.1.29, go-fast-html v0.8.5 and go-fast-rtf
+  v0.4.2** (were v0.1.27, v0.8.3 and v0.4.1); not v0.1.28, whose
+  `Append` took time in the square of a run's length when cleaning
+  removed a character from it. The command's HTML and RTF
   bodies and attachments get their fixes: a line break in hidden text is
   hidden and keeps the space shown before it, and the paragraphs of an
   RTF footnote or comment are joined so that one hidden whole leaves no
