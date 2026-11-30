@@ -15,7 +15,7 @@ import (
 	"github.com/AOShei/go-fast-rtf"
 )
 
-// Every row of COMMAND_FLAGS.md's -stored table.
+// Every form of the -stored flag (go-fast-core's README, "Commands").
 func TestStoredFlag(t *testing.T) {
 	cases := []struct {
 		args  []string
