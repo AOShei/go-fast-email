@@ -481,3 +481,27 @@ func TestRelatedPictures(t *testing.T) {
 		t.Errorf(".msg image IDs %q", msgIDs)
 	}
 }
+
+// A text/plain alternative that does not give the blocks is read by this
+// library as the message's body is (quotes, signature, format=flowed),
+// into an embedded document of format txt, with or without a Child.
+func TestTextAlternative(t *testing.T) {
+	msg := "From: a@example.com\nContent-Type: multipart/alternative; boundary=a\n\n" +
+		"--a\nContent-Type: text/plain\n\nFirst.\n" +
+		"--a\nContent-Type: text/plain; charset=utf-8; format=flowed; delsp=yes\n\n> quoted\n\nsoft \nline\n-- \nSig\n" +
+		"--a--\n"
+	for _, opts := range []*gofastcore.Options{nil, {Child: dispatcher(new([]seen))}} {
+		doc := extract(t, msg, opts)
+		if len(doc.Children) != 1 {
+			t.Fatalf("%d children", len(doc.Children))
+		}
+		c := doc.Children[0]
+		if c.Source.Format != "txt" || c.Source.MIME != "text/plain" || len(c.Parts) != 1 {
+			t.Fatalf("child %+v", c.Source)
+		}
+		equal(t, "blocks", texts(&c.Parts[0]), []string{"quote: quoted", "paragraph: softline", "paragraph: Sig"})
+		if c.Parts[0].Blocks[2].Attrs[gofastemail.AttrRole] != gofastemail.RoleSignature {
+			t.Errorf("signature %+v", c.Parts[0].Blocks[2])
+		}
+	}
+}

@@ -101,6 +101,19 @@
   multipart/related body that its HTML root refers to by `cid:` are no
   longer named on the `Attachments:` line (they are still embedded
   documents): a mail program shows them in the page.
+- **Every text/plain part that is not an attachment is read with this
+  library's text reader** (E8): a text/plain alternative that does not
+  give the message's blocks (a second plain alternative, or one inside
+  an alternative that does not give them) went to the caller's `Child`,
+  so to go-fast-html's plain-text reader, which reads no quotes, no
+  signature and no `format=flowed`, and the same text gave other blocks
+  as an alternative than as the body. It is now read by this library
+  itself, as winmail.dat and attached Outlook messages are, through
+  `ExtractChild` (the depth limit and budgets apply), into an embedded
+  document of format `txt` with one `body` part: quotes, signature and
+  `format=flowed`/`delsp` as in the body. Its blocks have no byte
+  offsets, which go-fast-html's reader gives (see E1 for why this
+  library gives none). None of the corpus's files has such a part.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

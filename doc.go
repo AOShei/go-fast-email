@@ -34,8 +34,10 @@
 // appended to Document.Children; this package reads none of those formats
 // itself. Without a Child function each is listed with a
 // child.not_extracted warning, except a winmail.dat inside a message (and
-// a message attached inside one) and an Outlook message attached to an
-// Outlook message, which this package reads whether or not there is a
+// a message attached inside one), an Outlook message attached to an
+// Outlook message, and a text/plain alternative that does not give the
+// message's blocks (read as the text/plain body is, into a document of
+// format txt), which this package reads whether or not there is a
 // Child function (still through ExtractChild, so the depth limit and the
 // budgets apply); what they hold goes to the caller's Child in turn.
 //

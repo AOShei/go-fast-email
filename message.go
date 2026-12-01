@@ -1075,7 +1075,7 @@ func (r *reader) leaf(m *message, mediatype string, params map[string]string, na
 		}
 		r.child(m, name, m.withCharset(mediatype, params), data, false)
 	case mediatype == "text/plain" && alt:
-		r.child(m, name, m.withCharset(mediatype, params), data, false)
+		r.textChild(m, name, params, data)
 	case isTNEF(mediatype) || strings.EqualFold(name, "winmail.dat"):
 		r.tnefChild(m, name, mediatype, data, true)
 	case strings.HasPrefix(mediatype, "message/"):
@@ -1110,10 +1110,24 @@ func (m *message) withCharset(mediatype string, params map[string]string) string
 
 // textBody makes blocks of a text/plain body.
 func (r *reader) textBody(m *message, params map[string]string, data []byte) {
+	r.plainText(m, params["charset"], flowed(params), data)
+}
+
+// flowed returns how the format and delsp parameters say a text/plain
+// body is encoded.
+func flowed(params map[string]string) textbody.Options {
+	return textbody.Options{
+		Flowed: strings.EqualFold(params["format"], "flowed"),
+		DelSp:  strings.EqualFold(params["delsp"], "yes"),
+	}
+}
+
+// plainText makes blocks of text in the character set label, encoded as
+// o says.
+func (r *reader) plainText(m *message, label string, o textbody.Options, data []byte) {
 	if data == nil {
 		return
 	}
-	label := params["charset"]
 	text, res := rfc822.DecodeCharsetDefault(label, m.def, data)
 	if !res.Known || res.Replaced || res.Detected != "" {
 		if label == "" {
@@ -1122,11 +1136,57 @@ func (r *reader) textBody(m *message, params map[string]string, data []byte) {
 		m.charsetReport()(rfc822.NormalizeCharset(label), res)
 	}
 	text = m.text(text)
-	o := textbody.Options{
-		Flowed: strings.EqualFold(params["format"], "flowed"),
-		DelSp:  strings.EqualFold(params["delsp"], "yes"),
-	}
 	m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, text, o, func(n int) bool { return r.take(m, n) })
+}
+
+// textChild extracts a text/plain part that is not an attachment and does
+// not give the message's blocks (an alternative) as an embedded document
+// of format txt, read by this library as the message's own text/plain
+// body is (paragraphs, quotes, the signature, format=flowed), and not by
+// the caller's Child. It goes through ExtractChild all the same, so that
+// the depth limit and the budgets apply.
+func (r *reader) textChild(m *message, name string, params map[string]string, data []byte) {
+	mime := m.withCharset("text/plain", params)
+	if data == nil || m.cut {
+		r.child(m, name, mime, data, false)
+		return
+	}
+	// What the closure needs, not params: a map it held would be on the
+	// heap for every part.
+	label, enc := params["charset"], flowed(params)
+	parent := r.opts.Child
+	o := *r.opts
+	o.Child = func(ctx context.Context, _, _ string, _ io.ReaderAt, _ int64, co *gofastcore.Options) (*gofastcore.Document, error) {
+		co.Child = parent
+		return r.e.textDocument(ctx, label, enc, data, co)
+	}
+	d := o.ExtractChild(r.ctx, name, mime, bytes.NewReader(data), int64(len(data)))
+	m.children = append(m.children, len(r.doc.Children))
+	r.doc.Children = append(r.doc.Children, d)
+}
+
+// textDocument reads a text/plain part in the character set label,
+// encoded as enc says, into a document of one part of kind body.
+func (e *Extractor) textDocument(ctx context.Context, label string, enc textbody.Options, data []byte, opts *gofastcore.Options) (*gofastcore.Document, error) {
+	ctx, text := gofastcore.WithTextBudget(ctx, opts.Limits)
+	defer text.Close()
+	ctx, dec := gofastcore.WithDecodeBudget(ctx, opts.Limits, DefaultMaxDecodedBytes)
+	defer dec.Close()
+	r := &reader{e: e, ctx: ctx, opts: opts, text: text, dec: dec}
+	r.doc = gofastcore.New("txt")
+	r.doc.Source = gofastcore.Source{Format: "txt", Name: opts.Name, MIME: "text/plain", Size: int64(len(data))}
+	m := &message{def: e.Charset, what: "text"}
+	m.part.Kind, m.part.Number = gofastcore.PartBody, 1
+	r.plainText(m, label, enc, data)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(m.part.Blocks) == 0 {
+		m.warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the text is empty")
+	}
+	m.finish()
+	r.doc.Parts = append(r.doc.Parts, m.part)
+	return r.doc, nil
 }
 
 // multipart reads a multipart body.

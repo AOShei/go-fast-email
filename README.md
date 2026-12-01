@@ -59,13 +59,15 @@ type given to the dispatcher is the part's `Content-Type` value; for text
 it carries the charset parameter (`text/html; charset=iso-8859-1`), which
 the child's extractor needs.
 
-Two kinds of embedded document are read by this library itself, with or
-without a `Child` function, and `Child` is not called for them: a
+Three kinds of embedded document are read by this library itself, with
+or without a `Child` function, and `Child` is not called for them: a
 winmail.dat that begins with the TNEF signature, and a message attached
 inside one, which is a TNEF stream too (see Bodies below; media type
-`application/ms-tnef`); and an Outlook message attached to an Outlook
+`application/ms-tnef`); an Outlook message attached to an Outlook
 message, which is a storage of the same file, not a file of its own
-(media type `application/vnd.ms-outlook`). Both still go through
+(media type `application/vnd.ms-outlook`); and a text/plain alternative
+that does not give the message's blocks, read as the message's own
+text/plain body is (format `txt`). All still go through
 `ExtractChild`, so that the depth limit and the budgets apply, and what
 they hold goes to `Child` in turn. An attached `.eml` (`message/rfc822`)
 is not one of them: it goes to `Child` like any other attachment.
@@ -209,7 +211,11 @@ holds the transport headers Outlook keeps, `message-class` and
   inline` after the first is extracted the same way.
 - **text/html** goes to `ExtractChild`.
 - **multipart/alternative**: the first text/plain alternative gives the
-  blocks; every other alternative goes to `ExtractChild`, and the part
+  blocks; every other alternative goes to `ExtractChild` (another
+  text/plain one is read by this library, as the body is, into an
+  embedded document of format `txt` with one part of kind `body`:
+  quotes, the signature and `format=flowed` are read in every
+  text/plain that is not an attachment), and the part
   carries `email.alternatives`, since a mail program may show the HTML
   instead and it can say something else. Without a text/plain alternative
   each alternative is an embedded document only.
