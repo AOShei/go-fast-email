@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.2** (was v0.2.0; v0.2.1 came between). Its
+  changes are to packages this library does not use (`oleobject`,
+  `xmlscan`, `numbering`, `cfb`) and the stored kind `element_data`.
+  Over the shared corpus's mail, mailboxes, Outlook messages, calendars
+  and contact lists and the fixtures (336 files, the held-out ones run
+  and counted only), as JSON, the output is byte for byte the same. The
+  command keeps go-fast-rtf at `v0.4.4-0.20261201180455-11081470ae75`
+  and go-fast-html at v0.8.6.
 - **Pins go-fast-core v0.2.0 (schema 0.3)** (was v0.1.34). Of its
   changes, these bear on this library: an embedded document at the depth
   limit (`Limits.MaxDepth`) is listed with `limit.exceeded` (error), no
