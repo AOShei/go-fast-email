@@ -274,7 +274,9 @@ func TestWarningsGrouped(t *testing.T) {
 	p = &doc.Parts[0]
 	one(t, p, gofastemail.WarnUnknownTransferEncoding, `3 transfer encodings ("x-one", "x-two", "x-three")`)
 	one(t, p, gofastcore.WarnInputRepaired, `bodies of 2 media types with no boundary ("multipart/mixed", "multipart/related")`)
-	one(t, p, gofastcore.WarnInputExternalReference, `parts refer to 2 places outside the message for their content: "http://example.com/1" (access type "URL"); "http://example.com/2" (access type "URL")`)
+	if w := one(t, p, gofastcore.WarnInputExternalReference); w.Message != `2 references to files or addresses outside the document (parts whose content is outside the message: "http://example.com/1" (access type "URL"); "http://example.com/2" (access type "URL")); nothing was fetched` {
+		t.Errorf("external bodies: %q", w.Message)
+	}
 	one(t, p, gofastemail.WarnAlternatives, "2 sets of alternative bodies of different kinds: (text/plain, text/html); (text/html, text/enriched);")
 	if len(p.Warnings) != 4 {
 		t.Errorf("warnings %+v", p.Warnings)
@@ -286,7 +288,47 @@ func TestWarningsGrouped(t *testing.T) {
 		atts = append(atts, msgtest.Attachment{Props: []msgtest.Prop{{ID: 0x3705, Value: int32(4)}, {ID: 0x370D, Value: path}}})
 	}
 	doc = extractBytes(t, msgtest.Build(msgtest.Msg{Props: []msgtest.Prop{{ID: 0x0037, Value: "refs"}}, Attachments: atts}), nil)
-	one(t, &doc.Parts[0], gofastcore.WarnInputExternalReference, `attachments refer to 2 files outside the message: "C:\\a.doc"; "C:\\b.doc"`)
+	if w := one(t, &doc.Parts[0], gofastcore.WarnInputExternalReference); w.Message != `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched` {
+		t.Errorf("attachment paths: %q", w.Message)
+	}
+	doc = extractBytes(t, msgtest.Build(msgtest.Msg{Props: []msgtest.Prop{{ID: 0x0037, Value: "refs"}}, Attachments: atts[:1]}), nil)
+	if w := one(t, &doc.Parts[0], gofastcore.WarnInputExternalReference); w.Message != `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched` {
+		t.Errorf("one attachment path: %q", w.Message)
+	}
+}
+
+// TestExternalReferenceMessage checks that input.external_reference is
+// worded by core's ExternalReferenceMessage, as in every go-fast library,
+// for one reference, several, and more than are counted.
+func TestExternalReferenceMessage(t *testing.T) {
+	body := func(urls ...string) string {
+		msg := "From: a@example.com\nSubject: s\nContent-Type: multipart/mixed; boundary=b\n\n"
+		for _, u := range urls {
+			msg += "--b\nContent-Type: message/external-body; access-type=URL; URL=\"" + u + "\"\n\nContent-Type: text/plain\n\n"
+		}
+		return msg + "--b--\n"
+	}
+	msg := func(src string) string {
+		doc := extract(t, src, &gofastcore.Options{Child: dispatcher(new([]seen))})
+		return one(t, &doc.Parts[0], gofastcore.WarnInputExternalReference).Message
+	}
+	if got, want := msg(body("http://example.com/1")), gofastcore.ExternalReferenceMessage(1, `a part whose content is outside the message, access type "URL": "http://example.com/1"`); got != want {
+		t.Errorf("one:\n got %q\nwant %q", got, want)
+	}
+	if testing.Short() {
+		return
+	}
+	// Past the bound on distinct values counted: a card file of 10,050
+	// photos given by a URI.
+	var b strings.Builder
+	for i := range 10_050 {
+		fmt.Fprintf(&b, "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:N%d\r\nPHOTO:http://example.com/%d.jpg\r\nEND:VCARD\r\n", i, i)
+	}
+	doc := extract(t, b.String(), nil)
+	got := one(t, &doc.Parts[0], gofastcore.WarnInputExternalReference).Message
+	if want := `10000 references to files or addresses outside the document (the first 10000 counted; properties given by a URI: PHOTO "http://example.com/0.jpg"; `; !strings.HasPrefix(got, want) || !strings.HasSuffix(got, ` and others); nothing was fetched`) {
+		t.Errorf("past the bound: %q", got)
+	}
 }
 
 // An encoded word in the message's own Content-Description is counted

@@ -148,7 +148,7 @@ func TestOutlookInvitation(t *testing.T) {
 		t.Errorf("%d children", len(doc.Children))
 	}
 	equal(t, "warnings", wlist(doc.Parts[0].Warnings), []string{
-		`input.external_reference warning: a ATTACH property refers to content outside the file: "https://example.com/files/plan.pdf"`,
+		`input.external_reference warning: 1 reference to a file or address outside the document (ATTACH property given by a URI: "https://example.com/files/plan.pdf"); nothing was fetched`,
 		"email.alternatives warning: 1 component has a DESCRIPTION and an HTML description (X-ALT-DESC); the blocks are the DESCRIPTION, the HTML one is an embedded document",
 	})
 }
@@ -206,7 +206,7 @@ func TestContacts(t *testing.T) {
 		"paragraph: Organization: Acme, Inc., Sales" + card(2),
 	})
 	equal(t, "warnings", wlist(doc.Parts[0].Warnings), []string{
-		`input.external_reference warning: a PHOTO property refers to content outside the file: "http://example.com/jane.jpg"`,
+		`input.external_reference warning: 1 reference to a file or address outside the document (PHOTO property given by a URI: "http://example.com/jane.jpg"); nothing was fetched`,
 	})
 }
 

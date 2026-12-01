@@ -433,11 +433,8 @@ func (v *vstate) paragraphs(p *vobj.Property, anchor string) {
 // PHOTO or LOGO given by a URI); nothing is fetched.
 func (v *vstate) external(name, uri string) {
 	quoted := v.m.reference(clean.Line(uri))
-	v.m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, "external value", name+"\x00"+uri,
-		name+" "+quoted, fmt.Sprintf("a %s property refers to content outside the file: %s", name, quoted), true,
-		func(count, list string) string {
-			return fmt.Sprintf("properties refer to %s places outside the file for their content: %s", count, list)
-		})
+	v.m.warnRef("external value", name+"\x00"+uri, name+" "+quoted,
+		fmt.Sprintf("%s property given by a URI: %s", name, quoted), "properties given by a URI")
 }
 
 // finishItem sets the attributes of a component's first block (from, if
