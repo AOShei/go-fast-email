@@ -11,8 +11,6 @@ import (
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html"
-	"github.com/AOShei/go-fast-rtf"
 )
 
 // Every form of the -stored flag (go-fast-core's README, "Commands").
@@ -32,7 +30,8 @@ func TestStoredFlag(t *testing.T) {
 		{[]string{"-stored=markup_comment"}, false, []string{"markup_comment"}, false},
 		{[]string{"-stored=field_code,macro"}, false, []string{"field_code", "macro"}, false},
 		{[]string{"-stored=field_code+macro"}, false, []string{"field_code", "macro"}, false},
-		{[]string{"-stored=stylesheet,generator,custom_property"}, false, []string{"stylesheet", "generator", "custom_property"}, false},
+		{[]string{"-stored=stylesheet,custom_property"}, false, []string{"stylesheet", "custom_property"}, false},
+		{[]string{"-stored=generator"}, false, nil, true}, // removed in go-fast-core v0.2.0
 		{[]string{"-stored=nope"}, false, nil, true},
 		{[]string{"-stored=field_code,nope"}, false, nil, true},
 	}
@@ -47,11 +46,9 @@ func TestStoredFlag(t *testing.T) {
 			t.Errorf("%v: all %v kinds %v err %v; want %v %v error %v", c.args, ro.Stored, ro.StoredKinds, err, c.all, c.kinds, c.err)
 		}
 	}
-	// Every kind is accepted, those go-fast-html and go-fast-rtf write
-	// included.
-	kinds := append(gofastcore.StoredKindNames(), gofasthtml.StoredManifestItem, gofasthtml.StoredStylesheet,
-		gofastrtf.StoredGenerator, gofastrtf.StoredCustomProperty)
-	for _, k := range kinds {
+	// Every kind is accepted. Those go-fast-html and go-fast-rtf write
+	// (manifest_item, stylesheet, custom_property) are core's.
+	for _, k := range gofastcore.StoredKindNames() {
 		fs := flag.NewFlagSet("t", flag.ContinueOnError)
 		fs.SetOutput(&bytes.Buffer{})
 		gofastcore.AddRenderFlags(fs)
@@ -71,7 +68,7 @@ func TestStoredUnknownKind(t *testing.T) {
 	if code := run(context.Background(), []string{"-stored=nope", path}, &out, &errs); code != 2 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, k := range []string{gofastcore.StoredMarkupComment, gofastcore.StoredFieldCode, "stylesheet", "generator", "custom_property"} {
+	for _, k := range []string{gofastcore.StoredMarkupComment, gofastcore.StoredFieldCode, "stylesheet", "custom_property"} {
 		if !strings.Contains(errs.String(), k) {
 			t.Errorf("error does not list %q: %s", k, errs.String())
 		}

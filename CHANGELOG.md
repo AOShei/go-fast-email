@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.0 (schema 0.3)** (was v0.1.34). Of its
+  changes, these bear on this library: an embedded document at the depth
+  limit (`Limits.MaxDepth`) is listed with `limit.exceeded` (error), no
+  longer `child.not_extracted`, since reaching a bound is a cut; the
+  stored kind `generator` is gone, so the command's `-stored=generator`
+  is an unknown kind; documents say `schema_version` 0.3. The command
+  pins go-fast-rtf at the pseudo-version
+  `v0.4.4-0.20261201180455-11081470ae75`, the merge of its core v0.2.0
+  change (go-fast-rtf #33, 1108147), as core's README allows a pin:
+  forced, since go-fast-rtf v0.4.3 re-exports `StoredGenerator`, which
+  core removed, and no longer builds; it will be replaced by rtf's
+  release tag. go-fast-html stays at v0.8.6, which builds with core
+  v0.2.0. The command's test of `-stored` no longer uses rtf's
+  re-export.
+
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
   gave characters of the Private Use Area (0xA3A0, the ideographic

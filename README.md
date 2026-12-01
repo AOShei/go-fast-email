@@ -159,8 +159,7 @@ Markdown); an HTML-only message's text is therefore in its child.
 
 The kinds `-stored` accepts are core's `gofastcore.StoredKindNames()`,
 which include those go-fast-html (`manifest_item`, `stylesheet`) and
-go-fast-rtf (`generator`, `custom_property`) write; this library writes
-none itself.
+go-fast-rtf (`custom_property`) write; this library writes none itself.
 An HTML body's `<!-- comments -->` are stored `markup_comment` by
 go-fast-html: left out by default, shown with `-stored=markup_comment` or
 `-stored`. HTML that an Outlook message keeps
@@ -481,7 +480,7 @@ many items is reported once per message, with their number.
 | `Limits.MaxDecodedBytes` | 2 GiB, shared with embedded documents; in an Outlook message, every byte read from a property stream counts, since streams can share sectors | Later parts are listed, not read |
 | `Limits.MaxTextBytes` | core's 256 MiB, shared with embedded documents; each message of a mailbox takes `BlockCost` | The part is cut; later messages of a mailbox are not read |
 | `Limits.MaxParts` | 1,000,000 messages in a mailbox | The first are read |
-| `Limits.MaxDepth` | core's 4 | Deeper documents are listed |
+| `Limits.MaxDepth` | core's 4 | Deeper documents are listed, with `limit.exceeded` |
 | `Extractor.MaxMessageBytes` | 256 MiB held in memory for one message | The message, or an Outlook property, is read to that length |
 | `Extractor.MaxHeaderBytes` | 1 MiB per header section | The section is cut |
 | `Extractor.MaxMIMEDepth` | 32 nested multiparts | Deeper ones are not read |
