@@ -500,6 +500,9 @@ func (r *reader) outlook(f *cfb.File, prefix []string, headerSize int) {
 	if v := line(p.str(pidInternetMessageID)); v != "" {
 		extra["message-id"] = v
 	}
+	if v := extra["message-id"]; v != "" {
+		m.id = messageID(strings.SplitN(v, "\n", 2)[0])
+	}
 	if len(extra) > 0 {
 		md.Extra = extra
 	}

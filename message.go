@@ -90,6 +90,7 @@ type message struct {
 	controls int                    // control characters removed from its text
 	def      string                 // Extractor.Charset: the set of text that declares none
 	what     string                 // what the part is, for messages: "" (a message), "calendar", "contact list"
+	id       string                 // the Message-ID, the anchor of the message's blocks
 }
 
 // decoding is how the message's header text is decoded.
@@ -610,6 +611,12 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 		return out
 	}
 	subject := strings.Join(get("subject"), " ")
+	for _, f := range fields {
+		if f.key == "message-id" && f.value != "" {
+			m.id = messageID(f.value)
+			break
+		}
+	}
 	var lines []string
 	for _, s := range shown {
 		for _, v := range get(s.key) {
@@ -742,7 +749,41 @@ func (r *reader) tail(m *message, headersAt int) {
 	if len(m.part.Blocks) == 0 {
 		m.warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the message has no text")
 	}
+	if id := m.anchor(m.id, "Message-ID"); id != "" {
+		for i := range m.part.Blocks {
+			m.part.Blocks[i].Loc.Anchor = id
+		}
+	}
 	m.finish()
+}
+
+// maxAnchor bounds an identifier given as Loc.Anchor on every block it
+// names (a Message-ID, a UID). One that long is no identifier a program
+// wrote; held on every block, it would multiply the output.
+const maxAnchor = 2048
+
+// anchor returns id, the identifier of the message or component as one
+// line, for Loc.Anchor; one longer than maxAnchor is not given, and that
+// is reported.
+func (m *message) anchor(id, what string) string {
+	if len(id) <= maxAnchor {
+		return id
+	}
+	m.warnCount(gofastcore.WarnLimitExceeded, "anchors", 1, func(n int) string {
+		return fmt.Sprintf("identifiers longer than %d bytes are not given as the anchor (Loc.Anchor) of the blocks they name (%s: %s)", maxAnchor, what, things(n, "identifier"))
+	})
+	return ""
+}
+
+// messageID returns the identifier a Message-ID header gives, without
+// its angle brackets ("<a@b>" gives "a@b"); v is one line already.
+func messageID(v string) string {
+	if i := strings.IndexByte(v, '<'); i >= 0 {
+		if j := strings.IndexByte(v[i+1:], '>'); j >= 0 {
+			v = v[i+1 : i+1+j]
+		}
+	}
+	return strings.TrimSpace(v)
 }
 
 func isShown(key string) bool {

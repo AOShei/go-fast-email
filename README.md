@@ -183,12 +183,19 @@ its place in the file. A part's `Name` is the subject. Its blocks are:
    every other header (and the `From ` line).
 4. The body.
 
+Every block of a message has `Loc.Anchor` = its `Message-ID` without the
+angle brackets (`<a1@example.com>` gives `a1@example.com`), which names
+the message wherever it is kept, when it has one: the header, or an
+Outlook message's or TNEF stream's `PR_INTERNET_MESSAGE_ID` (or its
+transport headers). An identifier longer than 2,048 bytes, a calendar's
+`UID` too, is not given, with `limit.exceeded`.
+
 For a single message (`.eml`, `.msg`), `Metadata` has the subject as
 `Title`, the From header as the one entry of `Authors`, the date as
 `Created`, and every header in `Extra` under its lowercase name (a header
 given more than once has its values joined by `\n`). For `.msg`, `Extra`
 holds the transport headers Outlook keeps, `message-class` and
-`message-id`.
+`message-id`; for a TNEF stream, `message-class` and `message-id`.
 
 ### Bodies
 
@@ -569,5 +576,8 @@ told apart.
 - Outlook named properties (`__nameid_version1.0`), multi-valued
   properties, and the CRC of compressed RTF.
 - Character sets other than those above (UTF-7, ...).
-- Byte offsets (`Loc`) for blocks: bodies are decoded before they become
-  blocks, so offsets into the file would not be meaningful.
+- Byte offsets (`Loc.Offset`) for a message's blocks: bodies are decoded
+  (transfer encoding, character set) and cleaned before they become
+  blocks, so offsets into the file would not be meaningful, and offsets
+  into the decoded part would need a map back through the decoding that
+  go-fast-core's `rfc822` and `clean` do not give.

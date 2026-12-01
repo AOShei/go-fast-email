@@ -13,6 +13,7 @@ import (
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-email"
+	"github.com/AOShei/go-fast-email/internal/msgtest"
 )
 
 const simple = "Return-Path: <alice@example.com>\r\n" +
@@ -367,4 +368,41 @@ func TestBudgetWording(t *testing.T) {
 	doc = extract(t, big, &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 100}})
 	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded,
 		gofastcore.DecodeLimitMessage("the rest of the encoded values are not decoded"))
+}
+
+// Every block of a message has its Message-ID, without the angle
+// brackets, as Loc.Anchor (in a mailbox, each message its own); one
+// longer than the bound is not given, with limit.exceeded.
+func TestMessageIDAnchor(t *testing.T) {
+	msg := "From: a@example.com\nSubject: Hi\nMessage-ID:  <abc.123@example.com> \n\nBody.\n\n> quoted\n"
+	doc := extract(t, msg, nil)
+	p := &doc.Parts[0]
+	if len(p.Blocks) != 4 {
+		t.Fatalf("blocks %q", texts(p))
+	}
+	for i, b := range p.Blocks {
+		if b.Loc.Anchor != "abc.123@example.com" {
+			t.Errorf("block %d anchor %q", i, b.Loc.Anchor)
+		}
+	}
+	box := "From x\nMessage-ID: <one@x>\nSubject: 1\n\na\n\nFrom y\nSubject: 2\n\nb\n"
+	doc = extract(t, box, nil)
+	if got := doc.Parts[0].Blocks[0].Loc.Anchor + "|" + doc.Parts[1].Blocks[0].Loc.Anchor; got != "one@x|" {
+		t.Errorf("mailbox anchors %q", got)
+	}
+	long := "From: a@example.com\nMessage-ID: <" + strings.Repeat("x", 3000) + "@x>\n\nBody.\n"
+	doc = extract(t, long, nil)
+	if doc.Parts[0].Blocks[0].Loc.Anchor != "" {
+		t.Error("a long Message-ID given as the anchor")
+	}
+	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded, "longer than 2048 bytes", "(Message-ID: 1 identifier)")
+	data := msgtest.Build(msgtest.Msg{Props: []msgtest.Prop{
+		{ID: 0x0037, Value: "Subject"}, {ID: 0x1000, Value: "Body."}, {ID: 0x1035, Value: "<m@example.com>"},
+	}})
+	doc = extract(t, string(data), nil)
+	for i, b := range doc.Parts[0].Blocks {
+		if b.Loc.Anchor != "m@example.com" {
+			t.Errorf(".msg block %d anchor %q", i, b.Loc.Anchor)
+		}
+	}
 }

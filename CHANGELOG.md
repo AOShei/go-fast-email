@@ -75,6 +75,19 @@
   instructions of the extracting thread, in process (the library alone,
   embedded documents listed), best of five rounds: within 0.3% of main
   on every set.
+- **A message's blocks are anchored at its `Message-ID`** (E1): every
+  block of a message has `Loc.Anchor` = the Message-ID without its angle
+  brackets, from the header, or an Outlook message's or TNEF stream's
+  `PR_INTERNET_MESSAGE_ID` (an Outlook message's transport headers
+  otherwise), as a calendar's blocks have the component's UID. Message
+  blocks had no `Loc`, so a retrieval hit could not be cited back to its
+  message. A TNEF stream's Message-ID is also in `Metadata.Extra`
+  (`message-id`), as for `.msg`. An identifier longer than 2,048 bytes
+  (a Message-ID or a UID, which is repeated on every block it names) is
+  not given, with `limit.exceeded`. Offsets into the decoded part, as
+  go-fast-html's MHTML gives, are not: they would need a map back
+  through the character set decoding and the cleaning, which go-fast-core's
+  `rfc822` and `clean` do not give.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
