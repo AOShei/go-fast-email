@@ -114,6 +114,15 @@
   `format=flowed`/`delsp` as in the body. Its blocks have no byte
   offsets, which go-fast-html's reader gives (see E1 for why this
   library gives none). None of the corpus's files has such a part.
+- Over the corpus with the command's JSON, against the changes above:
+  the Message-ID anchors change 7,561 of 7,567 bench files, 96 of 256
+  dev and 28 of 80 held-out (10,924 of the 10,963 messages of the dev
+  and bench files have a Message-ID); the pictures change 23 bench files
+  and 1 held-out: 78 of 86 pictures in dev and bench have a `cid:` ID,
+  71 of them the ID of the picture in the HTML child, and 86 names leave
+  the `Attachments:` line of 31 messages; the text alternatives change
+  no file. Instructions, as above: +0.1% (anchors), +0.2% (the
+  Content-ID read for every part), +0.0% (text alternatives).
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
