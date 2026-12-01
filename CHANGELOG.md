@@ -62,6 +62,19 @@
   and both lacked the DOS code pages 437 and 850 (core v0.1.34). The
   benchmark's `bench/godoc` pins go-fast-email v0.4.3 (was v0.2.1, on
   core v0.1.4).
+- Over the corpus with the command's JSON, against main (the
+  `schema_version` set aside): no file of `.testdata/bench` (7,567)
+  changes; 12 of 256 dev files and 6 of 80 held-out ones do. Dev: two
+  Outlook messages whose RTF bodies no longer have a stored `generator`
+  part and word their `input.external_reference` with core's helper
+  (go-fast-rtf #33); 9 calendars whose `email.component_without_text`
+  is a warning; one message whose transfer encoding "8-bit" is now part
+  of its one `input.repaired`. Held-out: 2 files by the pins, 1 by one
+  warning per code, 3 by the severity. The budgets' wording changes no
+  file: none reaches a budget at the default limits. User-space
+  instructions of the extracting thread, in process (the library alone,
+  embedded documents listed), best of five rounds: within 0.3% of main
+  on every set.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
