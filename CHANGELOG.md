@@ -42,6 +42,10 @@
   lines). Every other code was already given once (`input.external_reference`:
   each format has one of its three kinds). The tests check the rule on
   every document they read.
+- **`email.component_without_text` is a warning** (was info): the
+  properties of a calendar's or card's component with no text are left
+  out of the output, and core's README now says content left out is
+  never info. `part.no_text` stays info, as core now states it.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

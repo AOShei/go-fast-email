@@ -36,7 +36,8 @@ const (
 // have no text at all (no summary, no details, no description, no
 // attachment, no HTML description), so they give no block and their properties, which would be
 // in the attributes of their first block, are not in the output. The
-// message gives the count and the kinds. Info.
+// message gives the count and the kinds. Warning: what is left out of the
+// output is never info (go-fast-core's README).
 const WarnComponentWithoutText = "email.component_without_text"
 
 // Keys of Block.Attrs this library sets on the first block of a
@@ -1054,7 +1055,7 @@ func (v *vstate) finish(pr vobj.Problems, what string) {
 		m.warn(gofastcore.SeverityWarning, WarnAlternatives, fmt.Sprintf("%s a DESCRIPTION and an HTML description (X-ALT-DESC); the blocks are the DESCRIPTION, the HTML one is an embedded document", plural(v.alts, "component has", "components have")))
 	}
 	if v.bare > 0 {
-		m.warn(gofastcore.SeverityInfo, WarnComponentWithoutText, fmt.Sprintf("components with no text give no block, so their properties are not in the output: %d (%s)", v.bare, strings.Join(v.kinds, ", ")))
+		m.warn(gofastcore.SeverityWarning, WarnComponentWithoutText, fmt.Sprintf("components with no text give no block, so their properties are not in the output: %d (%s)", v.bare, strings.Join(v.kinds, ", ")))
 	}
 	if len(m.part.Blocks) == 0 {
 		m.warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the "+what+" has no text")

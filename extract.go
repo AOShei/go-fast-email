@@ -61,7 +61,7 @@ const (
 //	                      an Outlook attachment by reference names a file
 //	                      outside the message, or a message/external-body
 //	                      part names content elsewhere; nothing is fetched
-//	part.no_text          a message with no text at all
+//	part.no_text          a message with no text at all (info)
 const (
 	// WarnAlternatives: the message has alternative bodies
 	// (multipart/alternative). The blocks are the text/plain alternative;

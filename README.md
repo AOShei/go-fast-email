@@ -379,7 +379,8 @@ A component with no text at all (no summary, no details, no description,
 no attachment, no HTML description) gives no block, so its attributes
 have no place: such
 components are counted in one `email.component_without_text` warning
-(info) with their kinds. The part has `part.no_text` only when the whole
+(severity warning: their properties are left out of the output) with
+their kinds. The part has `part.no_text` only when the whole
 calendar gives no block.
 
 ## How a contact list maps
@@ -474,8 +475,8 @@ severity is the highest of theirs.
 | `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
 | `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library (each format has one of the three kinds): `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
 | `limit.exceeded` (error) | Any limit below, and the fixed bounds after it |
-| `part.no_text` | A message, calendar or contact list with no text at all |
-| `email.component_without_text` (info) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
+| `part.no_text` (info) | A message, calendar or contact list with no text at all: nothing is missing from the output |
+| `email.component_without_text` (warning) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
 
 ## Limits
 

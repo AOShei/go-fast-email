@@ -110,7 +110,7 @@ func TestCalendar(t *testing.T) {
 		"paragraph: Due: 2026-12-01\nStatus: NEEDS-ACTION @\"BEGIN:VTODO\\r\\nDUE;VALUE=DATE:20261201\\r\\nSTATUS:NEEDS-ACTION\\r\\nEND:VTODO\" [component=\"vtodo\"] [due.value=\"DATE\"]",
 	})
 	equal(t, "warnings", wlist(doc.Parts[0].Warnings), []string{
-		"email.component_without_text info: components with no text give no block, so their properties are not in the output: 1 (vtodo)",
+		"email.component_without_text warning: components with no text give no block, so their properties are not in the output: 1 (vtodo)",
 	})
 }
 
