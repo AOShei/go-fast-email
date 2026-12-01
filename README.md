@@ -220,9 +220,21 @@ holds the transport headers Outlook keeps, `message-class` and
   in the body), are `image` blocks at their
   place, unless `Options.Images` is `ImagesNone`. The block's text is the
   `Content-Description`, `Attrs["name"]` the file name, `Image.ID`
-  `sha256-` and 24 hex digits of the bytes' SHA-256, the pixel size read
+  `cid:` and the `Content-ID` without its angle brackets
+  (`PR_ATTACH_CONTENT_ID` for Outlook), the address an HTML body refers
+  to the picture by, so that the picture go-fast-html gives in the HTML
+  child has the same ID (as in MHTML; one longer than 2,048 bytes is
+  `sha256:` and a hash of it, as there); without a Content-ID, or where
+  the document gave that ID to other bytes (in a mailbox), `sha256-` and
+  24 hex digits of the bytes' SHA-256. Then the pixel size read
   from the header of a PNG, JPEG or GIF, and with `ImagesData` the bytes.
   Each is an embedded document as well.
+- **multipart/related** (RFC 2387): the parts its root (the part the
+  `start` parameter names, else the first) refers to by `cid:` in its
+  HTML are the page's resources: extracted as embedded documents and not
+  named on the `Attachments:` line, as a mail program shows them in the
+  page and not as attachments. A part the HTML does not refer to, or one
+  with `Content-Disposition: attachment`, is named there.
 - **winmail.dat** (`application/ms-tnef`, or a part of that name, that
   begins with the TNEF signature; [MS-OXTNEF]) is where Outlook puts a
   message's RTF body and its attachments. It is read by this library,

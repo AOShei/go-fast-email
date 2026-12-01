@@ -406,3 +406,78 @@ func TestMessageIDAnchor(t *testing.T) {
 		}
 	}
 }
+
+// A picture of an HTML body (multipart/related, "cid:") has the ID
+// "cid:" and its Content-ID, the address the HTML gives it, and is not
+// named as an attachment; a part of the related body that the HTML does
+// not refer to still is.
+func TestRelatedPictures(t *testing.T) {
+	msg := "From: a@example.com\nSubject: s\nContent-Type: multipart/related; boundary=r\n\n" +
+		"--r\nContent-Type: text/html\n\n<p>Hi</p><img src=\"CID:logo1@x\" alt=\"Logo\">\n" +
+		"--r\nContent-Type: image/gif; name=logo.gif\nContent-ID: <logo1@x>\n\nGIF89a-one\n" +
+		"--r\nContent-Type: image/gif; name=other.gif\nContent-ID: <other@x>\n\nGIF89a-two\n" +
+		"--r--\n"
+	var got []seen
+	doc := extract(t, msg, &gofastcore.Options{Child: dispatcher(&got)})
+	p := &doc.Parts[0]
+	var ids []string
+	for _, b := range p.Blocks {
+		if b.Image != nil {
+			ids = append(ids, b.Image.ID)
+		}
+	}
+	if len(ids) != 2 || ids[0] != "cid:logo1@x" || !strings.HasPrefix(ids[1], "cid:other@x") {
+		t.Errorf("image IDs %q", ids)
+	}
+	if h := p.Blocks[1].Text; !strings.HasSuffix(h, "\nAttachments: other.gif") {
+		t.Errorf("headers %q", h)
+	}
+	if len(doc.Children) != 3 {
+		t.Errorf("%d children", len(doc.Children))
+	}
+	// The root named by start, after the pictures.
+	msg = "From: a@example.com\nContent-Type: multipart/related; boundary=r; start=\"<root@x>\"\n\n" +
+		"--r\nContent-Type: image/gif; name=logo.gif\nContent-ID: <logo1@x>\n\nGIF89a-one\n" +
+		"--r\nContent-Type: text/html\nContent-ID: <root@x>\n\n<img src=\"cid:logo1@x\">\n" +
+		"--r--\n"
+	doc = extract(t, msg, &gofastcore.Options{Child: dispatcher(new([]seen))})
+	if h := doc.Parts[0].Blocks[0].Text; !strings.HasSuffix(h, "\nAttachments: logo.gif") {
+		t.Errorf("a picture before its root is named: %q", h)
+	}
+	// In a mailbox, one Content-ID given to other bytes in a later
+	// message: equal IDs mean equal bytes, so the later is named by its
+	// bytes.
+	relMsg := "Subject: s\nContent-Type: multipart/related; boundary=r\n\n--r\nContent-Type: text/html\n\n<img src=\"cid:a\">\n--r\nContent-Type: image/gif\nContent-ID: <a>\n\n"
+	box := "From x\n" + relMsg + "GIF89a-one\n--r--\n\nFrom y\n" + relMsg + "GIF89a-two\n--r--\n"
+	doc = extract(t, box, &gofastcore.Options{Child: dispatcher(new([]seen))})
+	imageOf := func(p *gofastcore.Part) *gofastcore.Image {
+		for _, b := range p.Blocks {
+			if b.Image != nil {
+				return b.Image
+			}
+		}
+		return nil
+	}
+	a, b := imageOf(&doc.Parts[0]), imageOf(&doc.Parts[1])
+	if a == nil || b == nil || a.ID != "cid:a" || !strings.HasPrefix(b.ID, "sha256-") {
+		t.Errorf("mailbox IDs %+v %+v", a, b)
+	}
+	// An Outlook message's hidden picture, by PR_ATTACH_CONTENT_ID.
+	data := msgtest.Build(msgtest.Msg{
+		Props: []msgtest.Prop{{ID: 0x0037, Value: "Subject"}, {ID: 0x1000, Value: "Body."}},
+		Attachments: []msgtest.Attachment{{Props: []msgtest.Prop{
+			{ID: 0x3705, Value: int32(1)}, {ID: 0x3707, Value: "logo.gif"}, {ID: 0x370E, Value: "image/gif"},
+			{ID: 0x3712, Value: "logo@x"}, {ID: 0x7FFE, Value: true}, {ID: 0x3701, Value: []byte("GIF89a")},
+		}}},
+	})
+	doc = extract(t, string(data), &gofastcore.Options{Child: dispatcher(new([]seen))})
+	var msgIDs []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Image != nil {
+			msgIDs = append(msgIDs, b.Image.ID)
+		}
+	}
+	if len(msgIDs) != 1 || msgIDs[0] != "cid:logo@x" {
+		t.Errorf(".msg image IDs %q", msgIDs)
+	}
+}

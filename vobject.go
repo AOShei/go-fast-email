@@ -894,7 +894,7 @@ func (v *vstate) card(c *comp) {
 		}
 		used[i] = true
 		at := len(m.part.Blocks)
-		v.r.image(m, mt, "", "", data)
+		v.r.image(m, mt, "", "", "", data)
 		if len(m.part.Blocks) > at {
 			m.part.Blocks[at].Loc = vloc(p.Offset, p.Length, anchor)
 		}

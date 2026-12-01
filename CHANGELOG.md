@@ -88,6 +88,19 @@
   go-fast-html's MHTML gives, are not: they would need a map back
   through the character set decoding and the cleaning, which go-fast-core's
   `rfc822` and `clean` do not give.
+- **A picture of an HTML body has the ID its HTML gives it** (E2): an
+  image block's `Image.ID` is `cid:` and the part's `Content-ID`
+  (`PR_ATTACH_CONTENT_ID` for an Outlook message), the address the HTML
+  body refers to it by, so that a consumer can match it with the picture
+  go-fast-html gives in the HTML child, as go-fast-html's MHTML names its
+  parts (one longer than 2,048 bytes is `sha256:` and a hash of it, as
+  there). It was `sha256-` and a hash of the bytes, unrelated to the
+  HTML's; that stays the ID of a picture without a Content-ID, and of one
+  whose Content-ID the document gave to other bytes before (in a mailbox,
+  where equal IDs must mean equal bytes). The parts of a
+  multipart/related body that its HTML root refers to by `cid:` are no
+  longer named on the `Attachments:` line (they are still embedded
+  documents): a mail program shows them in the page.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

@@ -69,6 +69,7 @@ const (
 	pidAttachPathname     = 0x3708
 	pidAttachLongPathname = 0x370D
 	pidAttachMimeTag      = 0x370E
+	pidAttachContentID    = 0x3712
 	pidSMTPAddress        = 0x39FE
 	pidInternetCPID       = 0x3FDE
 	pidMessageCodepage    = 0x3FFD
@@ -675,7 +676,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		if !listed && strings.HasPrefix(mime, "image/") {
 			// A picture shown in the body: a block, and an embedded
 			// document as well.
-			r.image(m, mime, file, "", data)
+			r.image(m, mime, file, "", strings.Trim(clean.Line(ap.str(pidAttachContentID)), "<> \t"), data)
 		}
 		r.child(m, file, mime, data, listed)
 	}
