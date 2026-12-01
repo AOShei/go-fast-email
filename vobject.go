@@ -476,11 +476,12 @@ func (v *vstate) finishItem(c *comp, from int, a *attrs, children []int) {
 	b.Attrs = out
 }
 
-// uid returns a component's UID, as one line.
+// uid returns a component's UID, as one line, for Loc.Anchor (bounded:
+// see maxAnchor).
 func (v *vstate) uid(c *comp) string {
 	for _, p := range c.props {
 		if p.Name == "UID" {
-			return clean.Line(vobj.Unescape(v.str(p)))
+			return v.m.anchor(clean.Line(vobj.Unescape(v.str(p))), "UID")
 		}
 	}
 	return ""
@@ -893,7 +894,7 @@ func (v *vstate) card(c *comp) {
 		}
 		used[i] = true
 		at := len(m.part.Blocks)
-		v.r.image(m, mt, "", "", data)
+		v.r.image(m, mt, "", "", "", data)
 		if len(m.part.Blocks) > at {
 			m.part.Blocks[at].Loc = vloc(p.Offset, p.Length, anchor)
 		}

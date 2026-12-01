@@ -59,13 +59,15 @@ type given to the dispatcher is the part's `Content-Type` value; for text
 it carries the charset parameter (`text/html; charset=iso-8859-1`), which
 the child's extractor needs.
 
-Two kinds of embedded document are read by this library itself, with or
-without a `Child` function, and `Child` is not called for them: a
+Three kinds of embedded document are read by this library itself, with
+or without a `Child` function, and `Child` is not called for them: a
 winmail.dat that begins with the TNEF signature, and a message attached
 inside one, which is a TNEF stream too (see Bodies below; media type
-`application/ms-tnef`); and an Outlook message attached to an Outlook
+`application/ms-tnef`); an Outlook message attached to an Outlook
 message, which is a storage of the same file, not a file of its own
-(media type `application/vnd.ms-outlook`). Both still go through
+(media type `application/vnd.ms-outlook`); and a text/plain alternative
+that does not give the message's blocks, read as the message's own
+text/plain body is (format `txt`). All still go through
 `ExtractChild`, so that the depth limit and the budgets apply, and what
 they hold goes to `Child` in turn. An attached `.eml` (`message/rfc822`)
 is not one of them: it goes to `Child` like any other attachment.
@@ -183,12 +185,19 @@ its place in the file. A part's `Name` is the subject. Its blocks are:
    every other header (and the `From ` line).
 4. The body.
 
+Every block of a message has `Loc.Anchor` = its `Message-ID` without the
+angle brackets (`<a1@example.com>` gives `a1@example.com`), which names
+the message wherever it is kept, when it has one: the header, or an
+Outlook message's or TNEF stream's `PR_INTERNET_MESSAGE_ID` (or its
+transport headers). An identifier longer than 2,048 bytes, a calendar's
+`UID` too, is not given, with `limit.exceeded`.
+
 For a single message (`.eml`, `.msg`), `Metadata` has the subject as
 `Title`, the From header as the one entry of `Authors`, the date as
 `Created`, and every header in `Extra` under its lowercase name (a header
 given more than once has its values joined by `\n`). For `.msg`, `Extra`
 holds the transport headers Outlook keeps, `message-class` and
-`message-id`.
+`message-id`; for a TNEF stream, `message-class` and `message-id`.
 
 ### Bodies
 
@@ -202,7 +211,11 @@ holds the transport headers Outlook keeps, `message-class` and
   inline` after the first is extracted the same way.
 - **text/html** goes to `ExtractChild`.
 - **multipart/alternative**: the first text/plain alternative gives the
-  blocks; every other alternative goes to `ExtractChild`, and the part
+  blocks; every other alternative goes to `ExtractChild` (another
+  text/plain one is read by this library, as the body is, into an
+  embedded document of format `txt` with one part of kind `body`:
+  quotes, the signature and `format=flowed` are read in every
+  text/plain that is not an attachment), and the part
   carries `email.alternatives`, since a mail program may show the HTML
   instead and it can say something else. Without a text/plain alternative
   each alternative is an embedded document only.
@@ -213,9 +226,21 @@ holds the transport headers Outlook keeps, `message-class` and
   in the body), are `image` blocks at their
   place, unless `Options.Images` is `ImagesNone`. The block's text is the
   `Content-Description`, `Attrs["name"]` the file name, `Image.ID`
-  `sha256-` and 24 hex digits of the bytes' SHA-256, the pixel size read
+  `cid:` and the `Content-ID` without its angle brackets
+  (`PR_ATTACH_CONTENT_ID` for Outlook), the address an HTML body refers
+  to the picture by, so that the picture go-fast-html gives in the HTML
+  child has the same ID (as in MHTML; one longer than 2,048 bytes is
+  `sha256:` and a hash of it, as there); without a Content-ID, or where
+  the document gave that ID to other bytes (in a mailbox), `sha256-` and
+  24 hex digits of the bytes' SHA-256. Then the pixel size read
   from the header of a PNG, JPEG or GIF, and with `ImagesData` the bytes.
   Each is an embedded document as well.
+- **multipart/related** (RFC 2387): the parts its root (the part the
+  `start` parameter names, else the first) refers to by `cid:` in its
+  HTML are the page's resources: extracted as embedded documents and not
+  named on the `Attachments:` line, as a mail program shows them in the
+  page and not as attachments. A part the HTML does not refer to, or one
+  with `Content-Disposition: attachment`, is named there.
 - **winmail.dat** (`application/ms-tnef`, or a part of that name, that
   begins with the TNEF signature; [MS-OXTNEF]) is where Outlook puts a
   message's RTF body and its attachments. It is read by this library,
@@ -569,5 +594,8 @@ told apart.
 - Outlook named properties (`__nameid_version1.0`), multi-valued
   properties, and the CRC of compressed RTF.
 - Character sets other than those above (UTF-7, ...).
-- Byte offsets (`Loc`) for blocks: bodies are decoded before they become
-  blocks, so offsets into the file would not be meaningful.
+- Byte offsets (`Loc.Offset`) for a message's blocks: bodies are decoded
+  (transfer encoding, character set) and cleaned before they become
+  blocks, so offsets into the file would not be meaningful, and offsets
+  into the decoded part would need a map back through the decoding that
+  go-fast-core's `rfc822` and `clean` do not give.

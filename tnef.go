@@ -91,6 +91,13 @@ func (e *Extractor) tnefDocument(ctx context.Context, data []byte, opts *gofastc
 	if v := clean.Line(p.str(pidMessageClass)); v != "" {
 		md.Extra = map[string]string{"message-class": v}
 	}
+	if v := clean.Line(p.str(pidInternetMessageID)); v != "" {
+		if md.Extra == nil {
+			md.Extra = map[string]string{}
+		}
+		md.Extra["message-id"] = v
+		m.id = messageID(v)
+	}
 	r.outlookBody(m, p)
 	for _, a := range t.Attachments {
 		if r.ctx.Err() != nil {

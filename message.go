@@ -68,6 +68,11 @@ type reader struct {
 	text *gofastcore.TextBudget
 	dec  *gofastcore.DecodeBudget
 	doc  *gofastcore.Document
+	// cids are the image IDs given from a Content-ID ("cid:..."), with
+	// the hash of their bytes: equal IDs mean equal bytes in a document
+	// (core's README), and in a mailbox two messages may give one
+	// Content-ID to different pictures.
+	cids map[string][sha256.Size]byte
 }
 
 // message is the state of one message while it is read.
@@ -90,6 +95,49 @@ type message struct {
 	controls int                    // control characters removed from its text
 	def      string                 // Extractor.Charset: the set of text that declares none
 	what     string                 // what the part is, for messages: "" (a message), "calendar", "contact list"
+	id       string                 // the Message-ID, the anchor of the message's blocks
+	rels     []*related             // the multipart/related bodies being read, outermost first
+	sibling  *related               // set for the entity read next: the related body it is a resource of
+	unlisted bool                   // the part being read is one its HTML refers to by cid:: not an attachment
+}
+
+// related is a multipart/related body being read (RFC 2387): its root,
+// an HTML page, refers to the other parts by "cid:" and their Content-ID.
+type related struct {
+	root bool     // the root is being read
+	html [][]byte // the HTML the root holds, decoded
+}
+
+// refers reports whether the root's HTML refers to the Content-ID id by
+// a "cid:" address (RFC 2392; "cid:" in any case).
+func (rel *related) refers(id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, h := range rel.html {
+		for from := 0; ; {
+			i := bytes.Index(h[from:], []byte(id))
+			if i < 0 {
+				break
+			}
+			at := from + i
+			if at >= 4 && bytes.EqualFold(h[at-4:at], []byte("cid:")) {
+				return true
+			}
+			from = at + 1
+		}
+	}
+	return false
+}
+
+// contentID returns the identifier a Content-ID header gives, without its
+// angle brackets, as go-fast-html's MHTML reads it.
+func contentID(h rfc822.Header) string {
+	v, ok := h.Get("Content-ID")
+	if !ok {
+		return ""
+	}
+	return strings.Trim(clean.Line(rfc822.DecodeRaw(v, nil)), "<> \t")
 }
 
 // decoding is how the message's header text is decoded.
@@ -610,6 +658,12 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 		return out
 	}
 	subject := strings.Join(get("subject"), " ")
+	for _, f := range fields {
+		if f.key == "message-id" && f.value != "" {
+			m.id = messageID(f.value)
+			break
+		}
+	}
 	var lines []string
 	for _, s := range shown {
 		for _, v := range get(s.key) {
@@ -742,7 +796,41 @@ func (r *reader) tail(m *message, headersAt int) {
 	if len(m.part.Blocks) == 0 {
 		m.warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the message has no text")
 	}
+	if id := m.anchor(m.id, "Message-ID"); id != "" {
+		for i := range m.part.Blocks {
+			m.part.Blocks[i].Loc.Anchor = id
+		}
+	}
 	m.finish()
+}
+
+// maxAnchor bounds an identifier given as Loc.Anchor on every block it
+// names (a Message-ID, a UID). One that long is no identifier a program
+// wrote; held on every block, it would multiply the output.
+const maxAnchor = 2048
+
+// anchor returns id, the identifier of the message or component as one
+// line, for Loc.Anchor; one longer than maxAnchor is not given, and that
+// is reported.
+func (m *message) anchor(id, what string) string {
+	if len(id) <= maxAnchor {
+		return id
+	}
+	m.warnCount(gofastcore.WarnLimitExceeded, "anchors", 1, func(n int) string {
+		return fmt.Sprintf("identifiers longer than %d bytes are not given as the anchor (Loc.Anchor) of the blocks they name (%s: %s)", maxAnchor, what, things(n, "identifier"))
+	})
+	return ""
+}
+
+// messageID returns the identifier a Message-ID header gives, without
+// its angle brackets ("<a@b>" gives "a@b"); v is one line already.
+func messageID(v string) string {
+	if i := strings.IndexByte(v, '<'); i >= 0 {
+		if j := strings.IndexByte(v[i+1:], '>'); j >= 0 {
+			v = v[i+1 : i+1+j]
+		}
+	}
+	return strings.TrimSpace(v)
 }
 
 func isShown(key string) bool {
@@ -781,6 +869,8 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 	if r.ctx.Err() != nil {
 		return
 	}
+	rel := m.sibling
+	m.sibling = nil
 	m.parts++
 	if m.parts > r.e.maxParts() {
 		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the message has more than %d MIME parts; the rest are not read", r.e.maxParts()))
@@ -836,7 +926,7 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 			r.leaf(m, "text/plain", params, name, false, alt, body)
 			return
 		}
-		r.multipart(m, mediatype, boundary, body, depth, alt)
+		r.multipart(m, mediatype, params, body, depth, alt)
 		return
 	}
 	if mediatype == "message/external-body" {
@@ -857,6 +947,13 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 			"parts whose content is outside the message")
 	}
 	data, _ := r.decode(m, cte, body) // nil when over the limit
+	cid := contentID(h)
+	if rel != nil && !attachment && rel.refers(cid) {
+		// A resource of an HTML page the message shows (a picture of an
+		// HTML body): extracted, and not named as an attachment.
+		m.unlisted = true
+		defer func() { m.unlisted = false }()
+	}
 	if strings.HasPrefix(mediatype, "image/") && !attachment && !alt {
 		// A picture a mail program shows in the message: a block at its
 		// place, and an embedded document as well.
@@ -868,16 +965,23 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 				m.cuts(c) // the message's own header is counted where it is read
 			}
 		}
-		r.image(m, mediatype, name, desc, data)
+		r.image(m, mediatype, name, desc, cid, data)
 	}
 	r.leaf(m, mediatype, params, name, attachment, alt, data)
 }
 
+// maxImageRef bounds the "cid:" address used as an image's ID; a longer
+// one is replaced by a hash, as go-fast-html's MHTML does.
+const maxImageRef = 2048
+
 // image adds an image block for a picture shown in the message: its
-// description as text, its file name in Attrs["name"], an ID from its
-// bytes, its pixel size where the format is one the standard library
-// reads, and with ImagesData the bytes.
-func (r *reader) image(m *message, mediatype, name, desc string, data []byte) {
+// description as text, its file name in Attrs["name"], an ID, its pixel
+// size where the format is one the standard library reads, and with
+// ImagesData the bytes. The ID is "cid:" and its Content-ID (cid) when it
+// has one, the address its HTML body refers to it by, as go-fast-html
+// gives the picture in that body and in MHTML; otherwise, or where the
+// document gave that ID to other bytes, it is made from the bytes.
+func (r *reader) image(m *message, mediatype, name, desc, cid string, data []byte) {
 	if r.opts.Images == gofastcore.ImagesNone {
 		return
 	}
@@ -898,6 +1002,15 @@ func (r *reader) image(m *message, mediatype, name, desc string, data []byte) {
 	if len(data) > 0 {
 		sum := sha256.Sum256(data)
 		img.ID = "sha256-" + hex.EncodeToString(sum[:12])
+		if ref := imageRef(cid); ref != "" {
+			if prior, ok := r.cids[ref]; !ok || prior == sum {
+				if r.cids == nil {
+					r.cids = map[string][sha256.Size]byte{}
+				}
+				r.cids[ref] = sum
+				img.ID = ref
+			}
+		}
 		img.Width, img.Height = imageSize(mediatype, data)
 		if r.opts.Images == gofastcore.ImagesData {
 			// A copy: data may be the bytes of the message, whose buffer
@@ -910,6 +1023,21 @@ func (r *reader) image(m *message, mediatype, name, desc string, data []byte) {
 		b.Attrs = map[string]string{gofastcore.AttrName: name}
 	}
 	m.part.Blocks = append(m.part.Blocks, b)
+}
+
+// imageRef returns the image ID a Content-ID gives: "cid:" and the
+// identifier, or "sha256:" and a hash of that where it is longer than
+// maxImageRef; "" for none.
+func imageRef(cid string) string {
+	if cid == "" {
+		return ""
+	}
+	ref := "cid:" + cid
+	if len(ref) > maxImageRef {
+		sum := sha256.Sum256([]byte(ref))
+		ref = "sha256:" + hex.EncodeToString(sum[:16])
+	}
+	return ref
 }
 
 // imageSize returns the pixel size of a PNG, JPEG or GIF image from its
@@ -940,9 +1068,14 @@ func (r *reader) leaf(m *message, mediatype string, params map[string]string, na
 	case mediatype == "text/plain" && !attachment && !alt:
 		r.textBody(m, params, data)
 	case mediatype == "text/html" && !attachment:
+		for _, rel := range m.rels {
+			if rel.root && data != nil {
+				rel.html = append(rel.html, data)
+			}
+		}
 		r.child(m, name, m.withCharset(mediatype, params), data, false)
 	case mediatype == "text/plain" && alt:
-		r.child(m, name, m.withCharset(mediatype, params), data, false)
+		r.textChild(m, name, params, data)
 	case isTNEF(mediatype) || strings.EqualFold(name, "winmail.dat"):
 		r.tnefChild(m, name, mediatype, data, true)
 	case strings.HasPrefix(mediatype, "message/"):
@@ -977,10 +1110,24 @@ func (m *message) withCharset(mediatype string, params map[string]string) string
 
 // textBody makes blocks of a text/plain body.
 func (r *reader) textBody(m *message, params map[string]string, data []byte) {
+	r.plainText(m, params["charset"], flowed(params), data)
+}
+
+// flowed returns how the format and delsp parameters say a text/plain
+// body is encoded.
+func flowed(params map[string]string) textbody.Options {
+	return textbody.Options{
+		Flowed: strings.EqualFold(params["format"], "flowed"),
+		DelSp:  strings.EqualFold(params["delsp"], "yes"),
+	}
+}
+
+// plainText makes blocks of text in the character set label, encoded as
+// o says.
+func (r *reader) plainText(m *message, label string, o textbody.Options, data []byte) {
 	if data == nil {
 		return
 	}
-	label := params["charset"]
 	text, res := rfc822.DecodeCharsetDefault(label, m.def, data)
 	if !res.Known || res.Replaced || res.Detected != "" {
 		if label == "" {
@@ -989,15 +1136,62 @@ func (r *reader) textBody(m *message, params map[string]string, data []byte) {
 		m.charsetReport()(rfc822.NormalizeCharset(label), res)
 	}
 	text = m.text(text)
-	o := textbody.Options{
-		Flowed: strings.EqualFold(params["format"], "flowed"),
-		DelSp:  strings.EqualFold(params["delsp"], "yes"),
-	}
 	m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, text, o, func(n int) bool { return r.take(m, n) })
 }
 
+// textChild extracts a text/plain part that is not an attachment and does
+// not give the message's blocks (an alternative) as an embedded document
+// of format txt, read by this library as the message's own text/plain
+// body is (paragraphs, quotes, the signature, format=flowed), and not by
+// the caller's Child. It goes through ExtractChild all the same, so that
+// the depth limit and the budgets apply.
+func (r *reader) textChild(m *message, name string, params map[string]string, data []byte) {
+	mime := m.withCharset("text/plain", params)
+	if data == nil || m.cut {
+		r.child(m, name, mime, data, false)
+		return
+	}
+	// What the closure needs, not params: a map it held would be on the
+	// heap for every part.
+	label, enc := params["charset"], flowed(params)
+	parent := r.opts.Child
+	o := *r.opts
+	o.Child = func(ctx context.Context, _, _ string, _ io.ReaderAt, _ int64, co *gofastcore.Options) (*gofastcore.Document, error) {
+		co.Child = parent
+		return r.e.textDocument(ctx, label, enc, data, co)
+	}
+	d := o.ExtractChild(r.ctx, name, mime, bytes.NewReader(data), int64(len(data)))
+	m.children = append(m.children, len(r.doc.Children))
+	r.doc.Children = append(r.doc.Children, d)
+}
+
+// textDocument reads a text/plain part in the character set label,
+// encoded as enc says, into a document of one part of kind body.
+func (e *Extractor) textDocument(ctx context.Context, label string, enc textbody.Options, data []byte, opts *gofastcore.Options) (*gofastcore.Document, error) {
+	ctx, text := gofastcore.WithTextBudget(ctx, opts.Limits)
+	defer text.Close()
+	ctx, dec := gofastcore.WithDecodeBudget(ctx, opts.Limits, DefaultMaxDecodedBytes)
+	defer dec.Close()
+	r := &reader{e: e, ctx: ctx, opts: opts, text: text, dec: dec}
+	r.doc = gofastcore.New("txt")
+	r.doc.Source = gofastcore.Source{Format: "txt", Name: opts.Name, MIME: "text/plain", Size: int64(len(data))}
+	m := &message{def: e.Charset, what: "text"}
+	m.part.Kind, m.part.Number = gofastcore.PartBody, 1
+	r.plainText(m, label, enc, data)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(m.part.Blocks) == 0 {
+		m.warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the text is empty")
+	}
+	m.finish()
+	r.doc.Parts = append(r.doc.Parts, m.part)
+	return r.doc, nil
+}
+
 // multipart reads a multipart body.
-func (r *reader) multipart(m *message, mediatype, boundary string, body []byte, depth int, alt bool) {
+func (r *reader) multipart(m *message, mediatype string, params map[string]string, body []byte, depth int, alt bool) {
+	boundary := params["boundary"]
 	left := max(r.e.maxParts()-m.parts, 0)
 	mp := rfc822.Split(body, boundary, left+1)
 	if len(mp.Parts) == 0 {
@@ -1060,6 +1254,31 @@ func (r *reader) multipart(m *message, mediatype, boundary string, body []byte, 
 		for i, s := range subs {
 			r.entity(m, s.h, s.body, depth+1, alt || plain >= 0 && i != plain, defaultType)
 		}
+	} else if mediatype == "multipart/related" {
+		// The root is the part the start parameter names, else the
+		// first (RFC 2387). The parts after it that its HTML refers to are
+		// read as its resources.
+		root := 0
+		if start := strings.Trim(clean.Line(params["start"]), "<> \t"); start != "" {
+			for i, s := range subs {
+				if contentID(s.h) == start {
+					root = i
+					break
+				}
+			}
+		}
+		rel := &related{}
+		m.rels = append(m.rels, rel)
+		for i, s := range subs {
+			if i == root {
+				rel.root = true
+			} else {
+				m.sibling = rel
+			}
+			r.entity(m, s.h, s.body, depth+1, alt, defaultType)
+			rel.root, m.sibling = false, nil
+		}
+		m.rels = m.rels[:len(m.rels)-1]
 	} else {
 		for _, s := range subs {
 			r.entity(m, s.h, s.body, depth+1, alt, defaultType)
@@ -1139,7 +1358,7 @@ func (r *reader) child(m *message, name, mime string, data []byte, attachment bo
 	d := r.opts.ExtractChild(r.ctx, name, mime, src, size)
 	m.children = append(m.children, len(r.doc.Children))
 	r.doc.Children = append(r.doc.Children, d)
-	if attachment {
+	if attachment && !m.unlisted {
 		label := name
 		if label == "" {
 			label = "(" + mime + ")"

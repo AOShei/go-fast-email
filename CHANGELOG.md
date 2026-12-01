@@ -75,6 +75,54 @@
   instructions of the extracting thread, in process (the library alone,
   embedded documents listed), best of five rounds: within 0.3% of main
   on every set.
+- **A message's blocks are anchored at its `Message-ID`** (E1): every
+  block of a message has `Loc.Anchor` = the Message-ID without its angle
+  brackets, from the header, or an Outlook message's or TNEF stream's
+  `PR_INTERNET_MESSAGE_ID` (an Outlook message's transport headers
+  otherwise), as a calendar's blocks have the component's UID. Message
+  blocks had no `Loc`, so a retrieval hit could not be cited back to its
+  message. A TNEF stream's Message-ID is also in `Metadata.Extra`
+  (`message-id`), as for `.msg`. An identifier longer than 2,048 bytes
+  (a Message-ID or a UID, which is repeated on every block it names) is
+  not given, with `limit.exceeded`. Offsets into the decoded part, as
+  go-fast-html's MHTML gives, are not: they would need a map back
+  through the character set decoding and the cleaning, which go-fast-core's
+  `rfc822` and `clean` do not give.
+- **A picture of an HTML body has the ID its HTML gives it** (E2): an
+  image block's `Image.ID` is `cid:` and the part's `Content-ID`
+  (`PR_ATTACH_CONTENT_ID` for an Outlook message), the address the HTML
+  body refers to it by, so that a consumer can match it with the picture
+  go-fast-html gives in the HTML child, as go-fast-html's MHTML names its
+  parts (one longer than 2,048 bytes is `sha256:` and a hash of it, as
+  there). It was `sha256-` and a hash of the bytes, unrelated to the
+  HTML's; that stays the ID of a picture without a Content-ID, and of one
+  whose Content-ID the document gave to other bytes before (in a mailbox,
+  where equal IDs must mean equal bytes). The parts of a
+  multipart/related body that its HTML root refers to by `cid:` are no
+  longer named on the `Attachments:` line (they are still embedded
+  documents): a mail program shows them in the page.
+- **Every text/plain part that is not an attachment is read with this
+  library's text reader** (E8): a text/plain alternative that does not
+  give the message's blocks (a second plain alternative, or one inside
+  an alternative that does not give them) went to the caller's `Child`,
+  so to go-fast-html's plain-text reader, which reads no quotes, no
+  signature and no `format=flowed`, and the same text gave other blocks
+  as an alternative than as the body. It is now read by this library
+  itself, as winmail.dat and attached Outlook messages are, through
+  `ExtractChild` (the depth limit and budgets apply), into an embedded
+  document of format `txt` with one `body` part: quotes, signature and
+  `format=flowed`/`delsp` as in the body. Its blocks have no byte
+  offsets, which go-fast-html's reader gives (see E1 for why this
+  library gives none). None of the corpus's files has such a part.
+- Over the corpus with the command's JSON, against the changes above:
+  the Message-ID anchors change 7,561 of 7,567 bench files, 96 of 256
+  dev and 28 of 80 held-out (10,924 of the 10,963 messages of the dev
+  and bench files have a Message-ID); the pictures change 23 bench files
+  and 1 held-out: 78 of 86 pictures in dev and bench have a `cid:` ID,
+  71 of them the ID of the picture in the HTML child, and 86 names leave
+  the `Attachments:` line of 31 messages; the text alternatives change
+  no file. Instructions, as above: +0.1% (anchors), +0.2% (the
+  Content-ID read for every part), +0.0% (text alternatives).
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
