@@ -20,6 +20,12 @@
   values are named, then "and others". The count has no bound (it is a
   number; only the names are held), where past 10,000 distinct values it
   said "more than 10000".
+- Over the corpus, the command's JSON against main: one dev file of 256
+  changes, a card file whose three photos given by a URI include one
+  address twice: 3 references where it said 2. No content changes in
+  any file (256 dev, 80 held-out, 7,567 others): the mail labelled
+  GB2312 or GB18030 holds none of the 20 pairs core v0.1.34 corrects,
+  and none declares code page 437 or 850.
 - **`input.external_reference` is worded by core's
   `ExternalReferenceMessage`**, as in every go-fast library, with what
   the references are as its detail: `1 reference to a file or address
