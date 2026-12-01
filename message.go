@@ -144,6 +144,7 @@ type group struct {
 	raw   bool // the values are written as they are, joined by "; "
 	many  func(count, list string) string
 	count func(n int) string
+	refs  string // for input.external_reference: what several are (warnRef)
 }
 
 // list names the values: the first maxListed, then how many more.
@@ -213,6 +214,17 @@ func (m *message) warnEach(sev gofastcore.Severity, code, key, value, named, one
 	}
 }
 
+// warnRef reports a reference to content outside the message, one warning
+// per part and kind (key) for its distinct values, worded by core's
+// ExternalReferenceMessage as in every go-fast library: one names it
+// (one, "an attachment's path: ..."); several are counted and the first
+// maxListed named after what they are (many, "attachments' paths").
+func (m *message) warnRef(key, value, named, one, many string) {
+	m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, key, value, named,
+		gofastcore.ExternalReferenceMessage(1, one), true, nil)
+	m.groups[gofastcore.WarnInputExternalReference+"\x00"+key].refs = many
+}
+
 // warnCount warns once per part that a bound cut n items; the message is
 // text(total) once the part is finished.
 func (m *message) warnCount(code, key string, n int, text func(total int) string) {
@@ -242,6 +254,11 @@ func (m *message) finish() {
 			continue
 		}
 		switch {
+		case g.refs != "" && g.over:
+			ws[g.at].Message = gofastcore.ExternalReferenceMessage(g.n, fmt.Sprintf("the first %d counted; %s: %s", maxSeen, g.refs, g.list()))
+		case g.refs != "" && g.n > 1:
+			ws[g.at].Message = gofastcore.ExternalReferenceMessage(g.n, g.refs+": "+g.list())
+		case g.refs != "":
 		case g.count != nil:
 			ws[g.at].Message = g.count(g.n)
 		case g.n > 1 || g.over:
@@ -740,12 +757,10 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 		}
 		access := clean.Cut(clean.Line(params["access-type"]), 64)
 		quoted := m.reference(clean.Line(where))
-		m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, "external body", params["access-type"]+"\x00"+where,
+		m.warnRef("external body", params["access-type"]+"\x00"+where,
 			fmt.Sprintf("%s (access type %q)", quoted, access),
-			fmt.Sprintf("a part whose content is outside the message (access type %q): %s", access, quoted), true,
-			func(count, list string) string {
-				return fmt.Sprintf("parts refer to %s places outside the message for their content: %s", count, list)
-			})
+			fmt.Sprintf("a part whose content is outside the message, access type %q: %s", access, quoted),
+			"parts whose content is outside the message")
 	}
 	data, _ := r.decode(m, cte, body) // nil when over the limit
 	if strings.HasPrefix(mediatype, "image/") && !attachment && !alt {

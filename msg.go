@@ -652,11 +652,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 	case attachByReference, attachByRefResolve, attachByRefOnly, attachByWebRef:
 		full := clean.Line(firstOf(ap.str(pidAttachLongPathname), ap.str(pidAttachPathname)))
 		path := m.reference(full)
-		m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, "attachment path", full, path,
-			"an attachment refers to a file outside the message: "+path, true,
-			func(count, list string) string {
-				return fmt.Sprintf("attachments refer to %s files outside the message: %s", count, list)
-			})
+		m.warnRef("attachment path", full, path, "an attachment's path: "+path, "attachments' paths")
 		r.child(m, file, mime, nil, listed)
 	default:
 		data, ok := ap.read(pidAttachData, ptBinary)

@@ -7,6 +7,24 @@
   `Image.Href`, rules 8 to 10 and header rows concern formats it does
   not read itself (its HTML and RTF bodies are read by go-fast-html and
   go-fast-rtf).
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every go-fast library, with what
+  the references are as its detail: `1 reference to a file or address
+  outside the document (an attachment's path: "C:\\a.doc"); nothing was
+  fetched`, where this library wrote `an attachment refers to a file
+  outside the message: "C:\\a.doc"`; several, `2 references to files or
+  addresses outside the document (attachments' paths: "C:\\a.doc";
+  "C:\\b.doc"); nothing was fetched`. The same for a
+  `message/external-body` part (`a part whose content is outside the
+  message, access type "URL": ...`) and a calendar's or card's property
+  given by a URI (`PHOTO property given by a URI: ...`). Past 10,000
+  distinct values, the number is 10,000 with "the first 10000 counted",
+  where it said "more than 10000". The numbers, and the warnings given,
+  do not change.
+- Over the corpus with the command's JSON, against main: of 256 dev files
+  one changes, in that wording alone (a card file with two photos given
+  by a URI, still 2); none of 80 held-out files and none of 7,567 other
+  email files (bench and testdata) changes.
 
 ## v0.4.3 (2026-11-30)
 
