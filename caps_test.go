@@ -272,13 +272,15 @@ func TestWarningsGrouped(t *testing.T) {
 	msg += "--b--\n"
 	doc = extract(t, msg, &gofastcore.Options{Child: dispatcher(new([]seen))})
 	p = &doc.Parts[0]
-	one(t, p, gofastemail.WarnUnknownTransferEncoding, `3 transfer encodings ("x-one", "x-two", "x-three")`)
-	one(t, p, gofastcore.WarnInputRepaired, `bodies of 2 media types with no boundary ("multipart/mixed", "multipart/related")`)
+	if w := one(t, p, gofastcore.WarnInputRepaired); w.Message != `(1) 3 transfer encodings that are not base64, quoted-printable, 7bit, 8bit or binary ("x-one", "x-two", "x-three"); the bytes are taken as they are; `+
+		`(2) bodies of 2 media types with no boundary ("multipart/mixed", "multipart/related"); read as text` || w.Severity != gofastcore.SeverityWarning {
+		t.Errorf("repairs: %+v", w)
+	}
 	if w := one(t, p, gofastcore.WarnInputExternalReference); w.Message != `3 references to files or addresses outside the document (parts whose content is outside the message: "http://example.com/1" (access type "URL"); "http://example.com/2" (access type "URL")); nothing was fetched` {
 		t.Errorf("external bodies: %q", w.Message)
 	}
 	one(t, p, gofastemail.WarnAlternatives, "2 sets of alternative bodies of different kinds: (text/plain, text/html); (text/html, text/enriched);")
-	if len(p.Warnings) != 4 {
+	if len(p.Warnings) != 3 {
 		t.Errorf("warnings %+v", p.Warnings)
 	}
 

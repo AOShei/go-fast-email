@@ -1105,9 +1105,13 @@ func (r *reader) decode(m *message, cte string, body []byte) ([]byte, bool) {
 		out = body
 	default:
 		v := clean.Cut(clean.Line(cte), 64)
-		m.warnEach(gofastcore.SeverityWarning, WarnUnknownTransferEncoding, "", cte, v, fmt.Sprintf("transfer encoding %q; the bytes are taken as they are", v), false,
+		// input.repaired, as go-fast-html's MHTML has it (both read MIME
+		// with core's rfc822), at warning: the part is read undecoded, so
+		// its text may be wrong.
+		m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, "transfer encoding", cte, v,
+			fmt.Sprintf("transfer encoding %q is not base64, quoted-printable, 7bit, 8bit or binary; the bytes are taken as they are", v), false,
 			func(count, list string) string {
-				return fmt.Sprintf("%s transfer encodings (%s); the bytes are taken as they are", count, list)
+				return fmt.Sprintf("%s transfer encodings that are not base64, quoted-printable, 7bit, 8bit or binary (%s); the bytes are taken as they are", count, list)
 			})
 		out = body
 	}

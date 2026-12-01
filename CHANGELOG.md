@@ -46,6 +46,16 @@
   properties of a calendar's or card's component with no text are left
   out of the output, and core's README now says content left out is
   never info. `part.no_text` stays info, as core now states it.
+- **An unknown transfer encoding is `input.repaired`** (severity
+  warning), the code go-fast-html's MHTML gives it: both read MIME with
+  core's `rfc822`, and core's README has one code for one event. This
+  library raised its own `email.unknown_transfer_encoding`, and the
+  constant `WarnUnknownTransferEncoding` is removed. Warning, not info:
+  the part is read undecoded, so its text may be wrong. The message:
+  `transfer encoding "x-uue" is not base64, quoted-printable, 7bit, 8bit
+  or binary; the bytes are taken as they are`, or for several, `3
+  transfer encodings that are not ... ("x-one", "x-two", "x-three");
+  ...`.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
