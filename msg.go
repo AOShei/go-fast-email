@@ -200,7 +200,7 @@ func (r *reader) takeRead(m *message, n int64) bool {
 	if m.undecode || !r.dec.Take(n) {
 		if !m.undecode {
 			m.undecode = true
-			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decode limit reached; the rest of the message's parts are listed, not read")
+			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the rest of the message's parts are listed, not read"))
 		}
 		return false
 	}
@@ -420,7 +420,7 @@ func (r *reader) outlook(f *cfb.File, prefix []string, headerSize int) {
 	held := int64(0) // bytes of recipients held, before the text budget sees them
 	for _, name := range names {
 		if held > r.text.Left() {
-			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "text limit reached; the rest of the recipients are not read")
+			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the rest of the recipients are not read"))
 			break
 		}
 		rp := r.readProps(m, f, append(append([]string(nil), prefix...), name), 8)
@@ -600,7 +600,7 @@ func (r *reader) budget(m *message, data []byte) []byte {
 	if m.undecode || !r.dec.Take(int64(len(data))) {
 		if !m.undecode {
 			m.undecode = true
-			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decode limit reached; the rest of the message's parts are listed, not read")
+			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the rest of the message's parts are listed, not read"))
 		}
 		return nil
 	}

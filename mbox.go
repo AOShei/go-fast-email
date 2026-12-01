@@ -65,7 +65,7 @@ func (r *reader) mbox(src io.ReaderAt, size int64) (*gofastcore.Document, error)
 			return false
 		}
 		if r.text.Spent() {
-			r.doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("text limit reached; messages from %d on are not read", number))
+			r.doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage(fmt.Sprintf("messages from %d on are not read", number)))
 			return false
 		}
 		r.doc.Parts = append(r.doc.Parts, r.mboxMessage(src, s, number))

@@ -16,6 +16,19 @@
   release tag. go-fast-html stays at v0.8.6, which builds with core
   v0.2.0. The command's test of `-stored` no longer uses rtf's
   re-export.
+- **The text and decode budgets are worded by core's
+  `TextLimitMessage` and `DecodeLimitMessage`**, as in every go-fast
+  library: `the limit on text (Limits.MaxTextBytes) was reached; the
+  message is cut off there; embedded documents from there on are
+  listed, not read` (a calendar or contact list says `the calendar`,
+  `the contact list`), where this library wrote `text limit reached`;
+  in a mailbox, `...; messages from 12 on are not read`; in an Outlook
+  message's recipients, `...; the rest of the recipients are not read`;
+  and `the limit on decoded bytes (Limits.MaxDecodedBytes) was reached;
+  the rest of the message's parts are listed, not read` (or `the rest
+  of the encoded values are not decoded`), where it wrote `decode limit
+  reached; ...`. Code and severity (`limit.exceeded`, error) are
+  unchanged. This library raises no `input.active_content`.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

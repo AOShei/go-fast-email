@@ -88,6 +88,7 @@ type message struct {
 	inline   bool                   // a single message: its headers go to the metadata
 	controls int                    // control characters removed from its text
 	def      string                 // Extractor.Charset: the set of text that declares none
+	what     string                 // what the part is, for messages: "" (a message), "calendar", "contact list"
 }
 
 // decoding is how the message's header text is decoded.
@@ -421,14 +422,19 @@ func (m *message) fileName(s string) string {
 }
 
 // take takes n bytes from the text budget, and warns once when it is
-// spent.
+// spent, in core's words (TextLimitMessage).
 func (r *reader) take(m *message, n int) bool {
 	if m.cut {
 		return false
 	}
 	if !r.text.Take(n) {
 		m.cut = true
-		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "text limit reached")
+		what := m.what
+		if what == "" {
+			what = "message"
+		}
+		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			gofastcore.TextLimitMessage("the "+what+" is cut off there; embedded documents from there on are listed, not read"))
 		return false
 	}
 	return true
@@ -1042,7 +1048,7 @@ func (r *reader) decode(m *message, cte string, body []byte) ([]byte, bool) {
 	if m.undecode || !r.dec.Take(int64(len(out))) {
 		if !m.undecode {
 			m.undecode = true
-			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decode limit reached; the rest of the message's parts are listed, not read")
+			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the rest of the message's parts are listed, not read"))
 		}
 		return nil, false
 	}
