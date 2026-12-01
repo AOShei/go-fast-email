@@ -56,22 +56,20 @@ const (
 //	                      unreadable property list), an Outlook compound
 //	                      file whose short streams cannot be read
 //	                      (severity error: the properties in them are
-//	                      missing)
+//	                      missing), a part whose transfer encoding is not
+//	                      base64, quoted-printable, 7bit, 8bit or binary
+//	                      (read as it is; severity warning)
 //	input.external_reference
 //	                      an Outlook attachment by reference names a file
 //	                      outside the message, or a message/external-body
 //	                      part names content elsewhere; nothing is fetched
-//	part.no_text          a message with no text at all
+//	part.no_text          a message with no text at all (info)
 const (
 	// WarnAlternatives: the message has alternative bodies
 	// (multipart/alternative). The blocks are the text/plain alternative;
 	// every other alternative, which a mail program may show instead and
 	// which can say something else, is extracted as an embedded document.
 	WarnAlternatives = "email.alternatives"
-	// WarnUnknownTransferEncoding: a part declares a transfer encoding
-	// other than base64, quoted-printable, 7bit, 8bit or binary. Its bytes
-	// are taken as they are.
-	WarnUnknownTransferEncoding = "email.unknown_transfer_encoding"
 )
 
 // Extractor extracts email: a single message (.eml), a mailbox (.mbox), an

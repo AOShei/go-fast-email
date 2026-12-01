@@ -241,9 +241,9 @@ func TestWarningsGrouped(t *testing.T) {
 
 	doc = extract(t, "From: a@example.com\nSubject: "+subject(20)+subject(20)+"\nX-Bad: =?utf-8?q?=FF?= =?iso-2022-jp?q?=FF?=\n\nBody.\n", nil)
 	p := &doc.Parts[0]
+	// One warning per part for the code (core's README), naming each kind.
 	ws := warnings(p, gofastcore.WarnTextUnmappedGlyphs)
-	if len(ws) != 2 || ws[0].Message != `20 character sets are not decoded ("zz-0", "zz-1", "zz-2", "zz-3", "zz-4", "zz-5", "zz-6", "zz-7" and 12 more); bytes outside ASCII in them are U+FFFD` ||
-		!strings.HasPrefix(ws[1].Message, `bytes not valid in 2 character sets ("utf-8", "iso-2022-jp")`) {
+	if len(ws) != 1 || ws[0].Message != `(1) 20 character sets are not decoded ("zz-0", "zz-1", "zz-2", "zz-3", "zz-4", "zz-5", "zz-6", "zz-7" and 12 more); bytes outside ASCII in them are U+FFFD; (2) bytes not valid in 2 character sets ("utf-8", "iso-2022-jp")` {
 		t.Fatalf("warnings %+v", p.Warnings)
 	}
 
@@ -272,13 +272,15 @@ func TestWarningsGrouped(t *testing.T) {
 	msg += "--b--\n"
 	doc = extract(t, msg, &gofastcore.Options{Child: dispatcher(new([]seen))})
 	p = &doc.Parts[0]
-	one(t, p, gofastemail.WarnUnknownTransferEncoding, `3 transfer encodings ("x-one", "x-two", "x-three")`)
-	one(t, p, gofastcore.WarnInputRepaired, `bodies of 2 media types with no boundary ("multipart/mixed", "multipart/related")`)
+	if w := one(t, p, gofastcore.WarnInputRepaired); w.Message != `(1) 3 transfer encodings that are not base64, quoted-printable, 7bit, 8bit or binary ("x-one", "x-two", "x-three"); the bytes are taken as they are; `+
+		`(2) bodies of 2 media types with no boundary ("multipart/mixed", "multipart/related"); read as text` || w.Severity != gofastcore.SeverityWarning {
+		t.Errorf("repairs: %+v", w)
+	}
 	if w := one(t, p, gofastcore.WarnInputExternalReference); w.Message != `3 references to files or addresses outside the document (parts whose content is outside the message: "http://example.com/1" (access type "URL"); "http://example.com/2" (access type "URL")); nothing was fetched` {
 		t.Errorf("external bodies: %q", w.Message)
 	}
 	one(t, p, gofastemail.WarnAlternatives, "2 sets of alternative bodies of different kinds: (text/plain, text/html); (text/html, text/enriched);")
-	if len(p.Warnings) != 4 {
+	if len(p.Warnings) != 3 {
 		t.Errorf("warnings %+v", p.Warnings)
 	}
 
@@ -517,4 +519,17 @@ func TestMsgLongPropertiesGrouped(t *testing.T) {
 	}
 	checkDoc(t, doc)
 	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded, "2 properties longer than 200 bytes are read to that length (602 bytes; 802 bytes)")
+}
+
+// A shared code is raised once per part (core's README): repairs of
+// several kinds are one input.repaired, numbered, at the highest of
+// their severities.
+func TestRepairsOnce(t *testing.T) {
+	msg := "From: a@example.com\nContent-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: multipart/related\n\nx\n--b\n\ny\n"
+	doc := extract(t, msg, nil)
+	w := one(t, &doc.Parts[0], gofastcore.WarnInputRepaired,
+		"(1) multipart/mixed body with no closing boundary; the last part runs to its end; (2) multipart/related body with no boundary; read as text")
+	if w.Severity != gofastcore.SeverityWarning {
+		t.Errorf("severity %v", w.Severity)
+	}
 }

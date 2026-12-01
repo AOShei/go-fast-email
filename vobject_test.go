@@ -110,7 +110,7 @@ func TestCalendar(t *testing.T) {
 		"paragraph: Due: 2026-12-01\nStatus: NEEDS-ACTION @\"BEGIN:VTODO\\r\\nDUE;VALUE=DATE:20261201\\r\\nSTATUS:NEEDS-ACTION\\r\\nEND:VTODO\" [component=\"vtodo\"] [due.value=\"DATE\"]",
 	})
 	equal(t, "warnings", wlist(doc.Parts[0].Warnings), []string{
-		"email.component_without_text info: components with no text give no block, so their properties are not in the output: 1 (vtodo)",
+		"email.component_without_text warning: components with no text give no block, so their properties are not in the output: 1 (vtodo)",
 	})
 }
 
@@ -289,9 +289,9 @@ func TestVobjRepaired(t *testing.T) {
 	doc := extract(t, src, nil)
 	equal(t, "blocks", texts(&doc.Parts[0]), []string{"heading: a more text"})
 	equal(t, "warnings", wlist(doc.Parts[0].Warnings), []string{
-		"input.repaired info: 1 END line that matches no open component is skipped",
-		"input.repaired info: 2 components have no END line; each ends where the component around it or the file ends",
-		"input.repaired info: 1 line is not a content line (no colon, or no name before it); each such line is read as continuing the value of the property before it",
+		"input.repaired info: (1) 1 END line that matches no open component is skipped; " +
+			"(2) 2 components have no END line; each ends where the component around it or the file ends; " +
+			"(3) 1 line is not a content line (no colon, or no name before it); each such line is read as continuing the value of the property before it",
 	})
 	doc = extract(t, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", nil)
 	equal(t, "empty", wlist(doc.Parts[0].Warnings), []string{"part.no_text info: the calendar has no text"})

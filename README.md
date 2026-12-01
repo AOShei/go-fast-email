@@ -159,8 +159,7 @@ Markdown); an HTML-only message's text is therefore in its child.
 
 The kinds `-stored` accepts are core's `gofastcore.StoredKindNames()`,
 which include those go-fast-html (`manifest_item`, `stylesheet`) and
-go-fast-rtf (`generator`, `custom_property`) write; this library writes
-none itself.
+go-fast-rtf (`custom_property`) write; this library writes none itself.
 An HTML body's `<!-- comments -->` are stored `markup_comment` by
 go-fast-html: left out by default, shown with `-stored=markup_comment` or
 `-stored`. HTML that an Outlook message keeps
@@ -243,7 +242,8 @@ decoder, in headers, encoded words, text/plain bodies and the 8-bit
 strings of `.msg` and TNEF by their code page: UTF-8 and UTF-16, the
 WHATWG Encoding Standard's single-byte encodings (windows-874, windows-1250
 to 1258, Mac OS Roman, ISO-8859-2 to 16, KOI8-R, KOI8-U, IBM866,
-x-mac-cyrillic), Shift_JIS (code page 932), GBK and GB2312 (936), EUC-KR
+x-mac-cyrillic), the DOS code pages 437 and 850 (`ibm437`, `cp850`, ...),
+Shift_JIS (code page 932), GBK and GB2312 (936), EUC-KR
 (949), Big5 (950, with the HKSCS pairs 950 leaves undefined), GB18030,
 EUC-JP and ISO-2022-JP, by the Encoding Standard's labels and the names
 mail programs use (`cp1251`, `latin9`, ...). ISO-8859-1, ISO-8859-9 and
@@ -380,7 +380,8 @@ A component with no text at all (no summary, no details, no description,
 no attachment, no HTML description) gives no block, so its attributes
 have no place: such
 components are counted in one `email.component_without_text` warning
-(info) with their kinds. The part has `part.no_text` only when the whole
+(severity warning: their properties are left out of the output) with
+their kinds. The part has `part.no_text` only when the whole
 calendar gives no block.
 
 ## How a contact list maps
@@ -453,25 +454,29 @@ bodies unchanged.
 ## Warnings
 
 Warnings state facts about extraction (damage, limits, unsupported
-features); none is about unshown content. A warning that can be given for
-many values (character sets, transfer encodings, media types, places
-outside the message, sets of alternatives) is given once per message,
-with the number of distinct values and the first eight (for places
-outside the message, the number of places: see below); a bound that cuts
-many items is reported once per message, with their number.
+features); none is about unshown content. As go-fast-core's README asks,
+a code is raised once per message (or calendar, or contact list), with
+`limit.exceeded` the exception: one for each bound reached. A warning
+that can be given for many values (character sets, transfer encodings,
+media types, places outside the message, sets of alternatives) gives the
+number of distinct values and the first eight (for places outside the
+message, the number of places: see below); a bound that cuts many items
+is reported with their number. Where one code stands for events of
+several kinds (a header repaired and a multipart body with no closing
+boundary), its message names each, numbered: `(1) ...; (2) ...`, and its
+severity is the highest of theirs.
 
 | Code | When |
 |---|---|
 | `email.alternatives` (warning) | The message has alternative bodies |
-| `email.unknown_transfer_encoding` (warning) | A part declares a transfer encoding other than base64, quoted-printable, 7bit, 8bit or binary; its bytes are taken as they are |
 | `text.unmapped_glyphs` | A character set not decoded, bytes not valid in the one declared, or bytes outside ASCII in text that declares no set and whose set is not certain |
 | `text.encoding_detected` | Text that declares no character set (or US-ASCII) and is not UTF-8 was read in the set recognised from its bytes, which the message names; one warning per message, listing the sets when there are several |
 | `text.control_characters_removed` | Control characters with no meaning as text were removed from the message (info): from its body (text/plain, an Outlook body, stored text) and header values (subject, names and addresses as shown, image descriptions), after decoding. Tab and line ends are not counted; file names, message ids and the `From ` line of a mailbox are names, not text, and are not counted. The message gives the count. Terminal colour codes in build logs are the usual source: their ESC is removed |
-| `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
-| `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library, one warning for each of the three kinds: `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
+| `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; a part whose transfer encoding is not base64, quoted-printable, 7bit, 8bit or binary, read as it is (severity warning: its text may be wrong); an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
+| `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library (each format has one of the three kinds): `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
 | `limit.exceeded` (error) | Any limit below, and the fixed bounds after it |
-| `part.no_text` | A message, calendar or contact list with no text at all |
-| `email.component_without_text` (info) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
+| `part.no_text` (info) | A message, calendar or contact list with no text at all: nothing is missing from the output |
+| `email.component_without_text` (warning) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
 
 ## Limits
 
@@ -481,7 +486,7 @@ many items is reported once per message, with their number.
 | `Limits.MaxDecodedBytes` | 2 GiB, shared with embedded documents; in an Outlook message, every byte read from a property stream counts, since streams can share sectors | Later parts are listed, not read |
 | `Limits.MaxTextBytes` | core's 256 MiB, shared with embedded documents; each message of a mailbox takes `BlockCost` | The part is cut; later messages of a mailbox are not read |
 | `Limits.MaxParts` | 1,000,000 messages in a mailbox | The first are read |
-| `Limits.MaxDepth` | core's 4 | Deeper documents are listed |
+| `Limits.MaxDepth` | core's 4 | Deeper documents are listed, with `limit.exceeded` |
 | `Extractor.MaxMessageBytes` | 256 MiB held in memory for one message | The message, or an Outlook property, is read to that length |
 | `Extractor.MaxHeaderBytes` | 1 MiB per header section | The section is cut |
 | `Extractor.MaxMIMEDepth` | 32 nested multiparts | Deeper ones are not read |

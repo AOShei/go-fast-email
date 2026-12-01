@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -73,6 +74,35 @@ func checkDoc(t testing.TB, doc *gofastcore.Document) {
 	if _, err := json.Marshal(doc); err != nil {
 		t.Fatalf("json: %v", err)
 	}
+	onceEach(t, "document", doc.Warnings)
+	for i := range doc.Parts {
+		onceEach(t, fmt.Sprintf("part %d", i+1), doc.Parts[i].Warnings)
+	}
+}
+
+// onceEach checks core's rule that a code is raised once per part or
+// document, limit.exceeded (one for each bound reached) excepted.
+func onceEach(t testing.TB, where string, ws []gofastcore.Warning) {
+	t.Helper()
+	if code := twice(ws); code != "" {
+		t.Errorf("%s: %s raised more than once: %+v", where, code, ws)
+	}
+}
+
+// twice returns a code other than limit.exceeded that ws holds more than
+// once, or "".
+func twice(ws []gofastcore.Warning) string {
+	seen := map[string]bool{}
+	for _, w := range ws {
+		if w.Code == gofastcore.WarnLimitExceeded || w.Code == gofastcore.WarnWarningsOmitted {
+			continue
+		}
+		if seen[w.Code] {
+			return w.Code
+		}
+		seen[w.Code] = true
+	}
+	return ""
 }
 
 // texts returns the kind and text of every block of the part.
@@ -98,4 +128,13 @@ func equal(t *testing.T, what string, got, want []string) {
 	if strings.Join(got, "\n|") != strings.Join(want, "\n|") {
 		t.Errorf("%s:\ngot  %q\nwant %q", what, got, want)
 	}
+}
+
+// partWarnings returns the warnings of each part of doc.
+func partWarnings(doc *gofastcore.Document) [][]gofastcore.Warning {
+	out := make([][]gofastcore.Warning, len(doc.Parts))
+	for i := range doc.Parts {
+		out[i] = doc.Parts[i].Warnings
+	}
+	return out
 }

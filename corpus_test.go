@@ -168,6 +168,17 @@ func corpusFile(t *testing.T, e *gofastemail.Extractor, child gofastcore.ChildFu
 			t.Errorf("%s: Validate failed", label)
 		}
 	}
+	// A code is raised once per part or document (core's README).
+	for i, ws := range append([][]gofastcore.Warning{res.doc.Warnings}, partWarnings(res.doc)...) {
+		if code := twice(ws); code != "" {
+			tl.invalid++
+			if dev {
+				t.Errorf("%s: %s raised twice (warning list %d)", label, code, i)
+			} else {
+				t.Errorf("%s: a code raised twice", label)
+			}
+		}
+	}
 	// Every document here, children included, comes from this library,
 	// which reports no display reason: email declares none of its own.
 	withReason := false

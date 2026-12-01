@@ -105,9 +105,10 @@ func TestTNEF(t *testing.T) {
 	if !top.Parts[0].Has(gofastcore.WarnLimitExceeded) {
 		t.Errorf("cut file: %+v", top.Parts[0].Warnings)
 	}
-	// At the depth limit it is listed, not read.
+	// At the depth limit it is listed, not read: a cut, limit.exceeded
+	// (go-fast-core v0.2.0).
 	doc = extract(t, msg, &gofastcore.Options{Depth: gofastcore.DefaultMaxDepth})
-	if len(doc.Children) != 1 || !hasChildWarning(doc.Children[0], gofastcore.WarnChildNotExtracted) {
+	if len(doc.Children) != 1 || !hasChildWarning(doc.Children[0], gofastcore.WarnLimitExceeded) {
 		t.Fatalf("at the depth limit: %+v", doc.Children[0])
 	}
 }

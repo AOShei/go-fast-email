@@ -223,7 +223,7 @@ func TestCharsets(t *testing.T) {
 			msgs = append(msgs, w.Message)
 		}
 	}
-	if len(msgs) != 2 || !strings.Contains(msgs[0], "utf-7") || !strings.Contains(msgs[1], "euc-jp") {
+	if len(msgs) != 1 || msgs[0] != `(1) character set "utf-7" is not decoded; bytes outside ASCII are U+FFFD; (2) bytes not valid in character set "euc-jp"` {
 		t.Errorf("warnings %q", msgs)
 	}
 	doc = extract(t, "From: a@example.com\nSubject: =?koi8-r?b?wcI=?=\n\nx", nil)
@@ -340,4 +340,31 @@ func TestLimits(t *testing.T) {
 	if !d2.Parts[0].Has(gofastcore.WarnLimitExceeded) {
 		t.Errorf("message limit: %+v", d2.Parts[0].Warnings)
 	}
+}
+
+// The text and decode budgets are worded by core's TextLimitMessage and
+// DecodeLimitMessage, as in every go-fast library.
+func TestBudgetWording(t *testing.T) {
+	doc := extract(t, simple, &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 300}})
+	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded,
+		gofastcore.TextLimitMessage("the message is cut off there; embedded documents from there on are listed, not read"))
+	msg := "From: a@example.com\nContent-Type: application/zip\nContent-Transfer-Encoding: base64\n\n" + strings.Repeat("QUFB", 100)
+	doc = extract(t, msg, &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 100}})
+	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded,
+		gofastcore.DecodeLimitMessage("the rest of the message's parts are listed, not read"))
+	var b strings.Builder
+	for range 50 {
+		b.WriteString("From x\n\n")
+	}
+	doc = extract(t, b.String(), &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 10 * gofastcore.BlockCost}})
+	if len(doc.Warnings) != 1 || !strings.HasPrefix(doc.Warnings[0].Message, gofastcore.TextLimitMessage("messages from ")) {
+		t.Errorf("mailbox: %+v", doc.Warnings)
+	}
+	doc = extract(t, calendar, &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 300}})
+	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded,
+		gofastcore.TextLimitMessage("the calendar is cut off there"))
+	big := contacts + "BEGIN:VCARD\nPHOTO;ENCODING=b:" + strings.Repeat("QUFB", 1000) + "\nEND:VCARD\n"
+	doc = extract(t, big, &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 100}})
+	one(t, &doc.Parts[0], gofastcore.WarnLimitExceeded,
+		gofastcore.DecodeLimitMessage("the rest of the encoded values are not decoded"))
 }

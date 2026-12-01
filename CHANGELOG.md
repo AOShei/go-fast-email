@@ -2,6 +2,80 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.0 (schema 0.3)** (was v0.1.34). Of its
+  changes, these bear on this library: an embedded document at the depth
+  limit (`Limits.MaxDepth`) is listed with `limit.exceeded` (error), no
+  longer `child.not_extracted`, since reaching a bound is a cut; the
+  stored kind `generator` is gone, so the command's `-stored=generator`
+  is an unknown kind; documents say `schema_version` 0.3. The command
+  pins go-fast-rtf at the pseudo-version
+  `v0.4.4-0.20261201180455-11081470ae75`, the merge of its core v0.2.0
+  change (go-fast-rtf #33, 1108147), as core's README allows a pin:
+  forced, since go-fast-rtf v0.4.3 re-exports `StoredGenerator`, which
+  core removed, and no longer builds; it will be replaced by rtf's
+  release tag. go-fast-html stays at v0.8.6, which builds with core
+  v0.2.0. The command's test of `-stored` no longer uses rtf's
+  re-export.
+- **The text and decode budgets are worded by core's
+  `TextLimitMessage` and `DecodeLimitMessage`**, as in every go-fast
+  library: `the limit on text (Limits.MaxTextBytes) was reached; the
+  message is cut off there; embedded documents from there on are
+  listed, not read` (a calendar or contact list says `the calendar`,
+  `the contact list`), where this library wrote `text limit reached`;
+  in a mailbox, `...; messages from 12 on are not read`; in an Outlook
+  message's recipients, `...; the rest of the recipients are not read`;
+  and `the limit on decoded bytes (Limits.MaxDecodedBytes) was reached;
+  the rest of the message's parts are listed, not read` (or `the rest
+  of the encoded values are not decoded`), where it wrote `decode limit
+  reached; ...`. Code and severity (`limit.exceeded`, error) are
+  unchanged. This library raises no `input.active_content`.
+- **A code is raised once per part**, as core's README now asks of a
+  shared code, `limit.exceeded` excepted (one for each bound reached).
+  Where events of several kinds give one code, its message names each,
+  numbered, and its severity is the highest of theirs: `(1) character
+  set "utf-7" is not decoded; bytes outside ASCII are U+FFFD; (2) bytes
+  not valid in character set "euc-jp"` is one `text.unmapped_glyphs`,
+  where there were two; `input.repaired` alike (a header section ended
+  by a line that is not a header, a multipart body with no closing
+  boundary, base64 with characters outside its alphabet; in a calendar,
+  an unmatched `END`, a missing `END`, lines that are not content
+  lines). Every other code was already given once (`input.external_reference`:
+  each format has one of its three kinds). The tests check the rule on
+  every document they read.
+- **`email.component_without_text` is a warning** (was info): the
+  properties of a calendar's or card's component with no text are left
+  out of the output, and core's README now says content left out is
+  never info. `part.no_text` stays info, as core now states it.
+- **An unknown transfer encoding is `input.repaired`** (severity
+  warning), the code go-fast-html's MHTML gives it: both read MIME with
+  core's `rfc822`, and core's README has one code for one event. This
+  library raised its own `email.unknown_transfer_encoding`, and the
+  constant `WarnUnknownTransferEncoding` is removed. Warning, not info:
+  the part is read undecoded, so its text may be wrong. The message:
+  `transfer encoding "x-uue" is not base64, quoted-printable, 7bit, 8bit
+  or binary; the bytes are taken as they are`, or for several, `3
+  transfer encodings that are not ... ("x-one", "x-two", "x-three");
+  ...`.
+- **The lists of character sets** in the package documentation and the
+  README name what core's `charset` decodes: the package documentation
+  lacked ISO-8859-2 to 16, KOI8-R and KOI8-U, IBM866 and x-mac-cyrillic,
+  and both lacked the DOS code pages 437 and 850 (core v0.1.34). The
+  benchmark's `bench/godoc` pins go-fast-email v0.4.3 (was v0.2.1, on
+  core v0.1.4).
+- Over the corpus with the command's JSON, against main (the
+  `schema_version` set aside): no file of `.testdata/bench` (7,567)
+  changes; 12 of 256 dev files and 6 of 80 held-out ones do. Dev: two
+  Outlook messages whose RTF bodies no longer have a stored `generator`
+  part and word their `input.external_reference` with core's helper
+  (go-fast-rtf #33); 9 calendars whose `email.component_without_text`
+  is a warning; one message whose transfer encoding "8-bit" is now part
+  of its one `input.repaired`. Held-out: 2 files by the pins, 1 by one
+  warning per code, 3 by the severity. The budgets' wording changes no
+  file: none reaches a budget at the default limits. User-space
+  instructions of the extracting thread, in process (the library alone,
+  embedded documents listed), best of five rounds: within 0.3% of main
+  on every set.
+
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it
   gave characters of the Private Use Area (0xA3A0, the ideographic

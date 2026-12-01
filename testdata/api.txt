@@ -11,10 +11,6 @@ const (
 	DefaultMaxMIMEParts	= 10_000
 )
 const (
-	WarnAlternatives	= "email.alternatives"
-	WarnUnknownTransferEncoding	= "email.unknown_transfer_encoding"
-)
-const (
 	AttrRole	= gofastcore.AttrRole
 	AttrChildren	= "children"
 )
@@ -34,6 +30,9 @@ const (
 	AttrComponent = "component"
 )
 const DefaultMaxParts = 1_000_000
+const (
+	WarnAlternatives = "email.alternatives"
+)
 const WarnComponentWithoutText = "email.component_without_text"
 func Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error)
 func ExtractFile(ctx context.Context, path string, opts *gofastcore.Options) (*gofastcore.Document, error)

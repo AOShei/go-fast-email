@@ -82,12 +82,14 @@ type message struct {
 	attached []string
 	warned   map[string]bool
 	groups   map[string]*group
+	slots    []*slot                // one warning per code other than limit.exceeded
+	counts   []*group               // the warnCount groups
 	head     map[string]rfc822.Cuts // see headCuts
 	props    int                    // property readers made, in an Outlook message or TNEF stream
-	order    []*group               // groups in the order of their warnings
 	inline   bool                   // a single message: its headers go to the metadata
 	controls int                    // control characters removed from its text
 	def      string                 // Extractor.Charset: the set of text that declares none
+	what     string                 // what the part is, for messages: "" (a message), "calendar", "contact list"
 }
 
 // decoding is how the message's header text is decoded.
@@ -111,7 +113,18 @@ func (m *message) line(s string) string {
 	return t
 }
 
+// warn raises a warning. limit.exceeded is raised once for each message
+// (each bound reached cuts something different); any other code is
+// raised once per part, the same message given once (see slot).
 func (m *message) warn(sev gofastcore.Severity, code, msg string) {
+	if code != gofastcore.WarnLimitExceeded {
+		g, ok := m.group(code + "\x00\x00" + msg)
+		if !ok {
+			g.code, g.first, g.sev = code, msg, sev
+			m.add(g)
+		}
+		return
+	}
 	key := code + "\x00" + msg
 	if m.warned[key] {
 		return
@@ -129,14 +142,15 @@ const (
 	maxSeen   = 10_000 // distinct values counted
 )
 
-// group is one warning of a part that stands for many occurrences: the
-// distinct values of one kind (character sets not decoded, transfer
-// encodings not known, ...) or the items one bound cut. It is written
-// when the first occurs, in the order of the part's warnings, and its
-// message is set to cover the others when the part is finished.
+// group is what one kind of event of a part gives: a fixed message (warn),
+// the distinct values of one kind (character sets not decoded, transfer
+// encodings not known, ...; warnEach), the references of one kind
+// (warnRef), or the items one bound cut (warnCount). Its message is set
+// to cover every occurrence when the part is finished.
 type group struct {
-	at    int // index of its warning in part.Warnings, if it was kept
+	at    int // warnCount: index of its warning in part.Warnings, if it was kept
 	code  string
+	sev   gofastcore.Severity
 	first string // the message it was written with
 	n     int    // distinct values, or items counted
 	over  bool
@@ -150,6 +164,31 @@ type group struct {
 	refs     string
 	refVals  []string
 	unlisted bool
+}
+
+// slot is the one warning of a code other than limit.exceeded in a part,
+// as core's README asks of a shared code: it is written when the first
+// group of the code occurs, in the order of the part's warnings, and when
+// the part is finished its message names each group (numbered, where
+// there are several) and its severity is the highest of theirs.
+type slot struct {
+	at     int // index of its warning in part.Warnings, if it was kept
+	code   string
+	first  string
+	groups []*group
+}
+
+// add gives a new group of a code other than limit.exceeded its slot,
+// writing the slot's warning if it is the first.
+func (m *message) add(g *group) {
+	for _, s := range m.slots {
+		if s.code == g.code {
+			s.groups = append(s.groups, g)
+			return
+		}
+	}
+	m.slots = append(m.slots, &slot{at: len(m.part.Warnings), code: g.code, first: g.first, groups: []*group{g}})
+	m.part.Warn(g.sev, g.code, g.first)
 }
 
 // list names the values: the first maxListed, then how many more.
@@ -177,6 +216,28 @@ func (g *group) list() string {
 	return b.String()
 }
 
+// message is the group's message once every occurrence is counted.
+func (g *group) message() string {
+	switch {
+	case g.refs != "" && g.n > 1:
+		names := strings.Join(g.vals, "; ")
+		if g.unlisted {
+			names += " and others"
+		}
+		return gofastcore.ExternalReferenceMessage(g.n, g.refs+": "+names)
+	case g.refs != "":
+	case g.count != nil:
+		return g.count(g.n)
+	case g.many != nil && (g.n > 1 || g.over):
+		count := strconv.Itoa(g.n)
+		if g.over {
+			count = fmt.Sprintf("more than %d", maxSeen)
+		}
+		return g.many(count, g.list())
+	}
+	return g.first
+}
+
 func (m *message) group(key string) (*group, bool) {
 	g, ok := m.groups[key]
 	if !ok {
@@ -185,7 +246,6 @@ func (m *message) group(key string) (*group, bool) {
 		}
 		g = &group{at: len(m.part.Warnings)}
 		m.groups[key] = g
-		m.order = append(m.order, g)
 	}
 	return g, ok
 }
@@ -201,8 +261,8 @@ func (m *message) warnEach(sev gofastcore.Severity, code, key, value, named, one
 	if !ok {
 		g.seen, g.raw, g.many = map[string]struct{}{value: {}}, raw, many
 		g.n, g.vals = 1, []string{named}
-		g.code, g.first = code, one
-		m.part.Warn(sev, code, one)
+		g.code, g.first, g.sev = code, one, sev
+		m.add(g)
 		return
 	}
 	if _, dup := g.seen[value]; dup || g.over {
@@ -219,20 +279,20 @@ func (m *message) warnEach(sev gofastcore.Severity, code, key, value, named, one
 	}
 }
 
-// warnRef reports a reference to content outside the message, one warning
-// per part and kind (key), worded by core's ExternalReferenceMessage as in
-// every go-fast library. Each reference is a place and counts, the same
-// value given twice counting twice (core's README); the first maxListed
-// distinct values are named. One names it (one, "an attachment's path:
-// ..."); several are counted and named after what they are (many,
-// "attachments' paths").
+// warnRef reports a reference to content outside the message, worded by
+// core's ExternalReferenceMessage as in every go-fast library. Each
+// reference is a place and counts, the same value given twice counting
+// twice (core's README); the first maxListed distinct values are named.
+// One names it (one, "an attachment's path: ..."); several are counted
+// and named after what they are (many, "attachments' paths"). key is
+// the kind: each format has one.
 func (m *message) warnRef(key, value, named, one, many string) {
 	g, ok := m.group(gofastcore.WarnInputExternalReference + "\x00" + key)
 	if !ok {
 		g.n, g.raw, g.refs = 1, true, many
 		g.vals, g.refVals = []string{named}, []string{value}
-		g.code, g.first = gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(1, one)
-		m.part.Warn(gofastcore.SeverityWarning, g.code, g.first)
+		g.code, g.first, g.sev = gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(1, one), gofastcore.SeverityWarning
+		m.add(g)
 		return
 	}
 	g.n++
@@ -252,46 +312,53 @@ func (m *message) warnCount(code, key string, n int, text func(total int) string
 	g.n += n
 	if !ok {
 		g.count, g.code, g.first = text, code, text(g.n)
+		m.counts = append(m.counts, g)
 		m.part.Warn(gofastcore.SeverityError, code, g.first)
 	}
 }
 
 // finish sets the messages of the grouped warnings and finishes the part.
-// A grouped warning is rewritten only where it is still at its place: a
-// part may keep only so many warnings, and then it was never written.
+// A warning is rewritten only where it is still at its place: a part may
+// keep only so many warnings, and then it was never written.
 func (m *message) finish() {
 	if m.controls > 0 {
 		msg := strconv.Itoa(m.controls) + " control characters with no meaning as text were removed from the message"
 		if m.controls == 1 {
 			msg = "1 control character with no meaning as text was removed from the message"
 		}
-		m.part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, msg)
+		m.warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, msg)
 		m.controls = 0
 	}
 	ws := m.part.Warnings
-	for _, g := range m.order {
-		if g.at >= len(ws) || ws[g.at].Code != g.code || ws[g.at].Message != g.first {
-			continue
-		}
-		switch {
-		case g.refs != "" && g.n > 1:
-			names := strings.Join(g.vals, "; ")
-			if g.unlisted {
-				names += " and others"
-			}
-			ws[g.at].Message = gofastcore.ExternalReferenceMessage(g.n, g.refs+": "+names)
-		case g.refs != "":
-		case g.count != nil:
-			ws[g.at].Message = g.count(g.n)
-		case g.n > 1 || g.over:
-			count := strconv.Itoa(g.n)
-			if g.over {
-				count = fmt.Sprintf("more than %d", maxSeen)
-			}
-			ws[g.at].Message = g.many(count, g.list())
+	kept := func(at int, code, first string) bool {
+		return at < len(ws) && ws[at].Code == code && ws[at].Message == first
+	}
+	for _, g := range m.counts {
+		if kept(g.at, g.code, g.first) {
+			ws[g.at].Message = g.message()
 		}
 	}
-	m.order, m.groups = nil, nil
+	for _, s := range m.slots {
+		if !kept(s.at, s.code, s.first) {
+			continue
+		}
+		if len(s.groups) == 1 {
+			ws[s.at].Message = s.groups[0].message()
+			continue
+		}
+		// Several kinds of one code: one message naming each.
+		var b strings.Builder
+		sev := gofastcore.SeverityInfo
+		for i, g := range s.groups {
+			if i > 0 {
+				b.WriteString("; ")
+			}
+			fmt.Fprintf(&b, "(%d) %s", i+1, g.message())
+			sev = max(sev, g.sev)
+		}
+		ws[s.at].Message, ws[s.at].Severity = b.String(), sev
+	}
+	m.slots, m.counts, m.groups = nil, nil, nil
 	m.part.Finish()
 }
 
@@ -421,14 +488,19 @@ func (m *message) fileName(s string) string {
 }
 
 // take takes n bytes from the text budget, and warns once when it is
-// spent.
+// spent, in core's words (TextLimitMessage).
 func (r *reader) take(m *message, n int) bool {
 	if m.cut {
 		return false
 	}
 	if !r.text.Take(n) {
 		m.cut = true
-		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "text limit reached")
+		what := m.what
+		if what == "" {
+			what = "message"
+		}
+		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			gofastcore.TextLimitMessage("the "+what+" is cut off there; embedded documents from there on are listed, not read"))
 		return false
 	}
 	return true
@@ -1033,16 +1105,20 @@ func (r *reader) decode(m *message, cte string, body []byte) ([]byte, bool) {
 		out = body
 	default:
 		v := clean.Cut(clean.Line(cte), 64)
-		m.warnEach(gofastcore.SeverityWarning, WarnUnknownTransferEncoding, "", cte, v, fmt.Sprintf("transfer encoding %q; the bytes are taken as they are", v), false,
+		// input.repaired, as go-fast-html's MHTML has it (both read MIME
+		// with core's rfc822), at warning: the part is read undecoded, so
+		// its text may be wrong.
+		m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, "transfer encoding", cte, v,
+			fmt.Sprintf("transfer encoding %q is not base64, quoted-printable, 7bit, 8bit or binary; the bytes are taken as they are", v), false,
 			func(count, list string) string {
-				return fmt.Sprintf("%s transfer encodings (%s); the bytes are taken as they are", count, list)
+				return fmt.Sprintf("%s transfer encodings that are not base64, quoted-printable, 7bit, 8bit or binary (%s); the bytes are taken as they are", count, list)
 			})
 		out = body
 	}
 	if m.undecode || !r.dec.Take(int64(len(out))) {
 		if !m.undecode {
 			m.undecode = true
-			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decode limit reached; the rest of the message's parts are listed, not read")
+			m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the rest of the message's parts are listed, not read"))
 		}
 		return nil, false
 	}

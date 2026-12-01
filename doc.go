@@ -39,11 +39,13 @@
 // Child function (still through ExtractChild, so the depth limit and the
 // budgets apply); what they hold goes to the caller's Child in turn.
 //
-// Character sets decoded: UTF-8, US-ASCII, ISO-8859-1, -9, -11 and -15,
-// windows-874 and windows-1250 to 1258, Mac OS Roman, UTF-16 in .msg files,
-// Shift_JIS, GBK and GB2312, EUC-KR, Big5, GB18030, EUC-JP and
-// ISO-2022-JP. Any other set is not guessed at: bytes outside ASCII become
-// U+FFFD with a text.unmapped_glyphs warning.
+// Character sets decoded, by go-fast-core's charset: UTF-8, US-ASCII,
+// UTF-16 (in .msg files, and as mail labels it), ISO-8859-1 to 16,
+// windows-874 and windows-1250 to 1258, KOI8-R, KOI8-U, IBM866, Mac OS
+// Roman and x-mac-cyrillic, the DOS code pages 437 and 850, Shift_JIS,
+// GBK and GB2312, EUC-KR, Big5 (with HKSCS), GB18030, EUC-JP and
+// ISO-2022-JP. Any other set (UTF-7, ...) is not guessed at: bytes outside
+// ASCII become U+FFFD with a text.unmapped_glyphs warning.
 //
 // The limits are those of gofastcore.Limits (MaxInputBytes, MaxDecodedBytes,
 // MaxTextBytes, MaxParts for the messages of a mailbox, MaxDepth) and the
