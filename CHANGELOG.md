@@ -56,6 +56,12 @@
   or binary; the bytes are taken as they are`, or for several, `3
   transfer encodings that are not ... ("x-one", "x-two", "x-three");
   ...`.
+- **The lists of character sets** in the package documentation and the
+  README name what core's `charset` decodes: the package documentation
+  lacked ISO-8859-2 to 16, KOI8-R and KOI8-U, IBM866 and x-mac-cyrillic,
+  and both lacked the DOS code pages 437 and 850 (core v0.1.34). The
+  benchmark's `bench/godoc` pins go-fast-email v0.4.3 (was v0.2.1, on
+  core v0.1.4).
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

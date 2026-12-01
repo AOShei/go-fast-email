@@ -242,7 +242,8 @@ decoder, in headers, encoded words, text/plain bodies and the 8-bit
 strings of `.msg` and TNEF by their code page: UTF-8 and UTF-16, the
 WHATWG Encoding Standard's single-byte encodings (windows-874, windows-1250
 to 1258, Mac OS Roman, ISO-8859-2 to 16, KOI8-R, KOI8-U, IBM866,
-x-mac-cyrillic), Shift_JIS (code page 932), GBK and GB2312 (936), EUC-KR
+x-mac-cyrillic), the DOS code pages 437 and 850 (`ibm437`, `cp850`, ...),
+Shift_JIS (code page 932), GBK and GB2312 (936), EUC-KR
 (949), Big5 (950, with the HKSCS pairs 950 leaves undefined), GB18030,
 EUC-JP and ISO-2022-JP, by the Encoding Standard's labels and the names
 mail programs use (`cp1251`, `latin9`, ...). ISO-8859-1, ISO-8859-9 and
