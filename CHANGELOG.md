@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Pins go-fast-core v0.1.33** (was v0.1.31). Of v0.1.32 and v0.1.33,
+  `ExternalReferenceMessage` bears on this library (below); `fieldcode`,
+  `Image.Href`, rules 8 to 10 and header rows concern formats it does
+  not read itself (its HTML and RTF bodies are read by go-fast-html and
+  go-fast-rtf).
+
 ## v0.4.3 (2026-11-30)
 
 - **Pins go-fast-core v0.1.31, go-fast-html v0.8.6 and go-fast-rtf
