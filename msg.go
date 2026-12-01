@@ -153,6 +153,21 @@ func (r *reader) readProps(m *message, f *cfb.File, prefix []string, headerSize 
 	return p
 }
 
+// substg names the stream of a property: "__substg1.0_" and its id and
+// type in hexadecimal. The digits are lowercase: names are compared
+// without regard to case, and core's cfb lowers the name it looks up,
+// which then needs no copy.
+func substg(id, typ uint16) string {
+	const digits = "0123456789abcdef"
+	b := []byte("__substg1.0_00000000")
+	v := uint32(id)<<16 | uint32(typ)
+	for i := len(b) - 1; v != 0; i-- {
+		b[i] = digits[v&15]
+		v >>= 4
+	}
+	return string(b)
+}
+
 func (p *props) path(name string) []string {
 	return append(append([]string(nil), p.prefix...), name)
 }
@@ -168,7 +183,7 @@ func (p *props) read(id, typ uint16) ([]byte, bool) {
 		}
 		return v, ok
 	}
-	s, err := p.f.Open(p.path(fmt.Sprintf("__substg1.0_%04X%04X", id, typ))...)
+	s, err := p.f.Open(p.path(substg(id, typ))...)
 	if err != nil {
 		return nil, false
 	}
@@ -381,7 +396,7 @@ func (e *Extractor) msgStorage(ctx context.Context, f *cfb.File, storage []strin
 func storages(f *cfb.File, prefix []string, begin string) ([]string, bool) {
 	var out []string
 	for _, name := range f.List(prefix...) {
-		if strings.HasPrefix(strings.ToLower(name), strings.ToLower(begin)) {
+		if len(name) >= len(begin) && strings.EqualFold(name[:len(begin)], begin) {
 			out = append(out, name)
 		}
 	}
@@ -484,7 +499,7 @@ func (r *reader) outlook(f *cfb.File, prefix []string, headerSize int) {
 		r.headerLimits(m, prob)
 		extra = joinFields(extra, len(fields), func(yield func(k, v string)) {
 			for _, fl := range fields {
-				k := strings.ToLower(clean.Line(fl.Name))
+				k := lowerKey(clean.Line(fl.Name))
 				d, c := rfc822.DecodeText(fl.Value, m.decoding())
 				m.cuts(c)
 				v := line(d)

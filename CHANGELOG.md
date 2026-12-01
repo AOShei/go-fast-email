@@ -123,6 +123,19 @@
   the `Attachments:` line of 31 messages; the text alternatives change
   no file. Instructions, as above: +0.1% (anchors), +0.2% (the
   Content-ID read for every part), +0.0% (text alternatives).
+- **Names compared without copies** (P-11): a header field's name is
+  lowered without a copy where it is lowercase already or one of the
+  62 names mail most often has (`Received`, `Content-Type`, ...); the
+  storages of an Outlook message are matched by `strings.EqualFold`, not
+  by lowering both names; and a property's stream is named with
+  lowercase hexadecimal, built without `fmt`, so that core's `cfb`, which
+  lowers the name it looks up, needs no copy either. The output is the
+  same, byte for byte, for every file of the corpus (256 dev, 80
+  held-out, 7,567 bench). User-space instructions of the extracting
+  thread, in process, best of three rounds: .eml files (7,551) -0.9%,
+  mailboxes (16) -0.8%, the dev set -8.3% (its Outlook messages);
+  allocations -8%. Core's `cfb` still lowers each entry's name once when
+  it indexes a file (`buildIndex`), which is core's to change.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

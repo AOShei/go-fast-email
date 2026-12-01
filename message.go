@@ -634,7 +634,7 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 	fields := make([]field, 0, len(h))
 	for _, f := range h {
 		d, c := rfc822.DecodeText(f.Value, report)
-		key := strings.ToLower(f.Name)
+		key := lowerKey(f.Name)
 		if _, held := m.head[key]; !held && (key == "content-type" || key == "content-disposition") {
 			// The one whose parameters are read: counted there, with what
 			// reading the parameters finds (see entity).
@@ -706,6 +706,57 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 
 	r.entity(m, h, raw[bodyAt:], 0, false, "text/plain")
 	r.tail(m, headersAt)
+}
+
+// headerKeys are the names of the header fields mail most often has, in
+// lowercase, by length: lowerKey gives these strings, so that the name of
+// such a field is not copied to be lowered (P-11).
+var headerKeys = func() (by [32][]string) {
+	for _, k := range []string{
+		"received", "delivered-to", "date", "from", "subject", "message-id",
+		"return-path", "to", "cc", "bcc", "content-type", "mime-version",
+		"precedence", "list-unsubscribe", "list-id", "list-help", "list-post",
+		"list-subscribe", "list-archive", "list-owner", "authentication-results",
+		"reply-to", "content-transfer-encoding", "in-reply-to", "mailing-list",
+		"x-original-to", "references", "sender", "x-mailer", "dkim-signature",
+		"errors-to", "x-beenthere", "x-mailman-version", "x-virus-scanned",
+		"received-spf", "x-spam-level", "x-spam-flag", "x-spam-score",
+		"x-spam-status", "x-received", "x-priority", "delivery-date",
+		"x-msmail-priority", "user-agent", "x-mimeole", "importance",
+		"content-language", "organization", "thread-index", "thread-topic",
+		"content-disposition", "content-id", "content-description",
+		"accept-language", "arc-seal", "arc-message-signature",
+		"arc-authentication-results", "x-originating-ip", "resent-from",
+		"resent-to", "resent-date", "resent-message-id",
+	} {
+		by[len(k)] = append(by[len(k)], k)
+	}
+	return by
+}()
+
+// lowerKey returns a header field's name in lowercase, the key it is
+// known by, as strings.ToLower does: without a copy where it is lowercase
+// already or one of headerKeys.
+func lowerKey(name string) string {
+	upper := false
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c >= 0x80 {
+			return strings.ToLower(name)
+		}
+		upper = upper || 'A' <= c && c <= 'Z'
+	}
+	if !upper {
+		return name
+	}
+	if len(name) < len(headerKeys) {
+		for _, k := range headerKeys[len(name)] {
+			if strings.EqualFold(k, name) {
+				return k
+			}
+		}
+	}
+	return strings.ToLower(name)
 }
 
 // joinFields adds header values to extra (made if nil and there are any)
