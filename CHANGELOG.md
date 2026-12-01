@@ -29,6 +29,19 @@
   of the encoded values are not decoded`), where it wrote `decode limit
   reached; ...`. Code and severity (`limit.exceeded`, error) are
   unchanged. This library raises no `input.active_content`.
+- **A code is raised once per part**, as core's README now asks of a
+  shared code, `limit.exceeded` excepted (one for each bound reached).
+  Where events of several kinds give one code, its message names each,
+  numbered, and its severity is the highest of theirs: `(1) character
+  set "utf-7" is not decoded; bytes outside ASCII are U+FFFD; (2) bytes
+  not valid in character set "euc-jp"` is one `text.unmapped_glyphs`,
+  where there were two; `input.repaired` alike (a header section ended
+  by a line that is not a header, a multipart body with no closing
+  boundary, base64 with characters outside its alphabet; in a calendar,
+  an unmatched `END`, a missing `END`, lines that are not content
+  lines). Every other code was already given once (`input.external_reference`:
+  each format has one of its three kinds). The tests check the rule on
+  every document they read.
 
 - **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
   GB18030 as the Encoding Standard does at 20 two-byte pairs where it

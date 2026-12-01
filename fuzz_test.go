@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -64,5 +65,9 @@ func checkOutcome(t *testing.T, doc *gofastcore.Document, err error) {
 	}
 	if err := doc.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
+	}
+	onceEach(t, "document", doc.Warnings)
+	for i := range doc.Parts {
+		onceEach(t, fmt.Sprintf("part %d", i+1), doc.Parts[i].Warnings)
 	}
 }

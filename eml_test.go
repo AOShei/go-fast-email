@@ -223,7 +223,7 @@ func TestCharsets(t *testing.T) {
 			msgs = append(msgs, w.Message)
 		}
 	}
-	if len(msgs) != 2 || !strings.Contains(msgs[0], "utf-7") || !strings.Contains(msgs[1], "euc-jp") {
+	if len(msgs) != 1 || msgs[0] != `(1) character set "utf-7" is not decoded; bytes outside ASCII are U+FFFD; (2) bytes not valid in character set "euc-jp"` {
 		t.Errorf("warnings %q", msgs)
 	}
 	doc = extract(t, "From: a@example.com\nSubject: =?koi8-r?b?wcI=?=\n\nx", nil)
