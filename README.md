@@ -456,7 +456,8 @@ Warnings state facts about extraction (damage, limits, unsupported
 features); none is about unshown content. A warning that can be given for
 many values (character sets, transfer encodings, media types, places
 outside the message, sets of alternatives) is given once per message,
-with the number of distinct values and the first eight; a bound that cuts
+with the number of distinct values and the first eight (for places
+outside the message, the number of places: see below); a bound that cuts
 many items is reported once per message, with their number.
 
 | Code | When |
@@ -467,7 +468,7 @@ many items is reported once per message, with their number.
 | `text.encoding_detected` | Text that declares no character set (or US-ASCII) and is not UTF-8 was read in the set recognised from its bytes, which the message names; one warning per message, listing the sets when there are several |
 | `text.control_characters_removed` | Control characters with no meaning as text were removed from the message (info): from its body (text/plain, an Outlook body, stored text) and header values (subject, names and addresses as shown, image descriptions), after decoding. Tab and line ends are not counted; file names, message ids and the `From ` line of a mailbox are names, not text, and are not counted. The message gives the count. Terminal colour codes in build logs are the usual source: their ESC is removed |
 | `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
-| `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library, one warning for each of the three kinds: `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. Past 10,000 distinct values, the number is 10,000 and the message says "the first 10000 counted" |
+| `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library, one warning for each of the three kinds: `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
 | `limit.exceeded` (error) | Any limit below, and the fixed bounds after it |
 | `part.no_text` | A message, calendar or contact list with no text at all |
 | `email.component_without_text` (info) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
@@ -537,7 +538,8 @@ would be in the output and need no warning:
 - Reading a mailbox: 64 KiB at a time; a longer line is read in pieces.
 - Warnings themselves (they describe the output, they are not content):
   a warning for many values names the first 8 and counts up to 10,000
-  distinct values; a character set name, transfer encoding or access type
+  distinct values (places outside the message are counted without a
+  bound, each place once); a character set name, transfer encoding or access type
   quoted in a warning is cut to 64 bytes, the list of alternative
   bodies to 512, and a URL or path of content outside the message to
   4,096 (with a note of the cut in the warning).

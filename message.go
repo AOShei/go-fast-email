@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -144,7 +145,11 @@ type group struct {
 	raw   bool // the values are written as they are, joined by "; "
 	many  func(count, list string) string
 	count func(n int) string
-	refs  string // for input.external_reference: what several are (warnRef)
+	// For input.external_reference (warnRef): what several are, the
+	// values named, and whether there are more values than are named.
+	refs     string
+	refVals  []string
+	unlisted bool
 }
 
 // list names the values: the first maxListed, then how many more.
@@ -215,14 +220,29 @@ func (m *message) warnEach(sev gofastcore.Severity, code, key, value, named, one
 }
 
 // warnRef reports a reference to content outside the message, one warning
-// per part and kind (key) for its distinct values, worded by core's
-// ExternalReferenceMessage as in every go-fast library: one names it
-// (one, "an attachment's path: ..."); several are counted and the first
-// maxListed named after what they are (many, "attachments' paths").
+// per part and kind (key), worded by core's ExternalReferenceMessage as in
+// every go-fast library. Each reference is a place and counts, the same
+// value given twice counting twice (core's README); the first maxListed
+// distinct values are named. One names it (one, "an attachment's path:
+// ..."); several are counted and named after what they are (many,
+// "attachments' paths").
 func (m *message) warnRef(key, value, named, one, many string) {
-	m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, key, value, named,
-		gofastcore.ExternalReferenceMessage(1, one), true, nil)
-	m.groups[gofastcore.WarnInputExternalReference+"\x00"+key].refs = many
+	g, ok := m.group(gofastcore.WarnInputExternalReference + "\x00" + key)
+	if !ok {
+		g.n, g.raw, g.refs = 1, true, many
+		g.vals, g.refVals = []string{named}, []string{value}
+		g.code, g.first = gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(1, one)
+		m.part.Warn(gofastcore.SeverityWarning, g.code, g.first)
+		return
+	}
+	g.n++
+	switch {
+	case slices.Contains(g.refVals, value):
+	case len(g.vals) < maxListed:
+		g.vals, g.refVals = append(g.vals, named), append(g.refVals, value)
+	default:
+		g.unlisted = true
+	}
 }
 
 // warnCount warns once per part that a bound cut n items; the message is
@@ -254,10 +274,12 @@ func (m *message) finish() {
 			continue
 		}
 		switch {
-		case g.refs != "" && g.over:
-			ws[g.at].Message = gofastcore.ExternalReferenceMessage(g.n, fmt.Sprintf("the first %d counted; %s: %s", maxSeen, g.refs, g.list()))
 		case g.refs != "" && g.n > 1:
-			ws[g.at].Message = gofastcore.ExternalReferenceMessage(g.n, g.refs+": "+g.list())
+			names := strings.Join(g.vals, "; ")
+			if g.unlisted {
+				names += " and others"
+			}
+			ws[g.at].Message = gofastcore.ExternalReferenceMessage(g.n, g.refs+": "+names)
 		case g.refs != "":
 		case g.count != nil:
 			ws[g.at].Message = g.count(g.n)

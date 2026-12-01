@@ -2,11 +2,30 @@
 
 ## Unreleased
 
-- **Pins go-fast-core v0.1.33** (was v0.1.31). Of v0.1.32 and v0.1.33,
-  `ExternalReferenceMessage` bears on this library (below); `fieldcode`,
+- **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
+  GB18030 as the Encoding Standard does at 20 two-byte pairs where it
+  gave characters of the Private Use Area (0xA3A0, the ideographic
+  space; vertical forms; eight ideographs), in mail that declares
+  GB18030; and the DOS code pages 437 and 850, by their labels (`ibm437`,
+  `cp850`, ...) and in RTF bodies that declare them. It has no
+  `input.unread_content` to word: this library raises none. Of v0.1.32
+  and v0.1.33, `ExternalReferenceMessage` bears on this library (below); `fieldcode`,
   `Image.Href`, rules 8 to 10 and header rows concern formats it does
   not read itself (its HTML and RTF bodies are read by go-fast-html and
   go-fast-rtf).
+- **`input.external_reference` counts places**, as core's README counts
+  them: each attachment by reference, `message/external-body` part or
+  property given by a URI counts, the same path or address twice
+  counting twice; it counted distinct values. The first eight distinct
+  values are named, then "and others". The count has no bound (it is a
+  number; only the names are held), where past 10,000 distinct values it
+  said "more than 10000".
+- Over the corpus, the command's JSON against main: one dev file of 256
+  changes, a card file whose three photos given by a URI include one
+  address twice: 3 references where it said 2. No content changes in
+  any file (256 dev, 80 held-out, 7,567 others): the mail labelled
+  GB2312 or GB18030 holds none of the 20 pairs core v0.1.34 corrects,
+  and none declares code page 437 or 850.
 - **`input.external_reference` is worded by core's
   `ExternalReferenceMessage`**, as in every go-fast library, with what
   the references are as its detail: `1 reference to a file or address
@@ -17,10 +36,8 @@
   "C:\\b.doc"); nothing was fetched`. The same for a
   `message/external-body` part (`a part whose content is outside the
   message, access type "URL": ...`) and a calendar's or card's property
-  given by a URI (`PHOTO property given by a URI: ...`). Past 10,000
-  distinct values, the number is 10,000 with "the first 10000 counted",
-  where it said "more than 10000". The numbers, and the warnings given,
-  do not change.
+  given by a URI (`PHOTO property given by a URI: ...`). The warnings
+  given do not change; the numbers are places (above).
 - Over the corpus with the command's JSON, against main: of 256 dev files
   one changes, in that wording alone (a card file with two photos given
   by a URI, still 2); none of 80 held-out files and none of 7,567 other
