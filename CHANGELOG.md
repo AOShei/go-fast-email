@@ -2,8 +2,14 @@
 
 ## Unreleased
 
-- **Pins go-fast-core v0.1.33** (was v0.1.31). Of v0.1.32 and v0.1.33,
-  `ExternalReferenceMessage` bears on this library (below); `fieldcode`,
+- **Pins go-fast-core v0.1.34** (was v0.1.31). Its `charset` decodes
+  GB18030 as the Encoding Standard does at 20 two-byte pairs where it
+  gave characters of the Private Use Area (0xA3A0, the ideographic
+  space; vertical forms; eight ideographs), in mail that declares
+  GB18030; and the DOS code pages 437 and 850, by their labels (`ibm437`,
+  `cp850`, ...) and in RTF bodies that declare them. It has no
+  `input.unread_content` to word: this library raises none. Of v0.1.32
+  and v0.1.33, `ExternalReferenceMessage` bears on this library (below); `fieldcode`,
   `Image.Href`, rules 8 to 10 and header rows concern formats it does
   not read itself (its HTML and RTF bodies are read by go-fast-html and
   go-fast-rtf).
