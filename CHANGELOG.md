@@ -20,6 +20,36 @@
   .msg, iCalendar and vCard files (held-out files run and counted
   only), as JSON and Markdown and from the library with and without
   spans, the output and the warnings are byte for byte the same.
+- **Pins go-fast-core v0.2.4; base64 is decoded by core's
+  `rfc822.Base64Checked`; the command writes JSON with
+  `Document.AppendJSON`.** `decodeBase64` and `TestDecodeBase64` are
+  gone: core's `rfc822.Base64Checked` is the same single pass (the bytes
+  `rfc822.Base64` gives and the answer of `rfc822.Base64Bad`), tested
+  there against the two. Library only, with the processor's instruction
+  counter in process, one worker, the collector held off, the copy and
+  core's function in turns, best of 6 (both on core v0.2.4): the 7,551
+  bench messages -0.36%, the 16 bench mailboxes -0.50%, the corpus's
+  mail, mailboxes, .msg, iCalendar and vCard files (336) -0.21%. The
+  command writes each document's JSON with `AppendJSON` (core's README,
+  JSON) in place of a `json.Encoder`, with the same options (no HTML
+  escaping; indented by two spaces for one input, one line per document
+  for several) and the same newline after each document. The JSON is
+  appended to one buffer, reused from one document to the next and let
+  go after a document that leaves it larger than 64 MiB: between
+  documents the command keeps at most that much, as much as the largest
+  JSON written so far (12 MiB, indented, for the largest of the files
+  below). The output is the same byte for byte: over the bench messages
+  and mailboxes, the corpus's files above and the fixtures (7,903 files,
+  held-out files run and counted only), as JSON with one input and with
+  several, and as Markdown with one input and with several, standard
+  output, standard error and the exit status are those of the command
+  before. Measured with the instruction counter over the whole process
+  (every thread), the command over the 7,903 files as JSON with
+  `GOMAXPROCS=1`, the code before, the code before with only core
+  v0.2.4, and this change in turns, best of 5: 19.52 to 14.53 billion
+  instructions (-25.6%): core v0.2.4 alone -0.5%, and this change a
+  further -25.2%. Peak resident memory, least of 5 runs: 85.5 to 73.4
+  MiB, where the runs of one build differ by up to 15 MiB.
 
 ## v0.5.0 (2026-12-02)
 
