@@ -1,7 +1,30 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 (2026-12-02)
 
+- **The command pins go-fast-html v0.9.0 and go-fast-rtf v0.5.0** (were
+  v0.8.6 and the pseudo-version below). What changes in the HTML, text
+  and RTF bodies and attachments it reads is in their changelogs.
+- **The command reads an XHTML part as XHTML** (go-fast-html's format
+  `xhtml`, new in v0.9.0): a self-closing tag such as `<script/>` or
+  `<title/>` closes its element, where read as HTML it swallowed the rest
+  of the body.
+- **The command reads JSON, YAML, saved web page and subtitle
+  attachments** with go-fast-html (E5): `application/json`,
+  `application/x-ndjson`, `application/jsonl`, `application/geo+json`;
+  `application/yaml`, `application/x-yaml`, `text/yaml`, `text/x-yaml`;
+  `multipart/related`, `application/x-mimearchive` (MHTML);
+  `application/x-subrip`, `text/srt`, `text/vtt`; and, for an attachment
+  of type `application/octet-stream` or none, the extensions `.json`,
+  `.jsonl`, `.ndjson`, `.jsonlines`, `.geojson`, `.jsonc`, `.yaml`, `.yml`,
+  `.mht`, `.mhtml`, `.srt`, `.vtt`, `.webvtt`. They were listed with
+  `child.unsupported`.
+- **The command says where other attachments are read.** Every other
+  attachment is still listed only (`child.unsupported`); the command's
+  documentation and the README now name the umbrella command `gofast` of
+  go-fast, which reads mail with attachments of other formats. Library
+  commands hand embedded files only to the extractors they already
+  import, one way (go-fast-core's README, Dependencies).
 - **Pins go-fast-core v0.2.2** (was v0.2.0; v0.2.1 came between). Its
   changes are to packages this library does not use (`oleobject`,
   `xmlscan`, `numbering`, `cfb`) and the stored kind `element_data`.

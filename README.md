@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.41 s | 26 MB | 0.12 s | 130 MB |
 | 400 | 0.40 s | 39 MB | 0.09 s | 228 MB |
 
-**Status: v0.4.3 (2026-11-30).** The changes are in
+**Status: v0.5.0 (2026-12-02), on go-fast-core v0.2.2 (schema 0.3).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -86,20 +86,25 @@ one that reads, as children:
 |---|---|
 | `message/rfc822`, `message/global`, `application/vnd.ms-outlook` | this library (attached messages) |
 | `text/calendar`, `application/ics`, `text/x-vcalendar`, `text/vcard`, `text/x-vcard`, `text/directory` | this library (calendars, such as an invitation's `text/calendar` alternative, and contact lists); the part's `charset` parameter is the child's `Extractor.Charset`, the set of values with no `CHARSET` of their own |
-| `text/html`, `application/xhtml+xml` | go-fast-html, format `html` |
+| `text/html` | go-fast-html, format `html` |
+| `application/xhtml+xml` | go-fast-html, format `xhtml` (a self-closing tag such as `<script/>` closes its element) |
 | `text/markdown` | go-fast-html, format `md` |
 | `text/plain` (alternatives and attachments) | go-fast-html, format `txt` |
 | `text/csv`, `text/tab-separated-values` | go-fast-html, format `csv` or `tsv`; the parameter `header=present` (RFC 4180) makes the first row a header row |
 | `application/x-ipynb+json` | go-fast-html, format `ipynb` (Jupyter notebooks) |
 | `application/epub+zip` | go-fast-html, format `epub` |
+| `application/json`, `application/x-ndjson`, `application/jsonl`, `application/geo+json` | go-fast-html, format `json` (JSON and JSON Lines) |
+| `application/yaml`, `application/x-yaml`, `text/yaml`, `text/x-yaml` | go-fast-html, format `yaml` |
+| `multipart/related`, `application/x-mimearchive` | go-fast-html, format `mht` (a web page saved as one file) |
+| `application/x-subrip`, `text/srt`, `text/vtt` | go-fast-html, format `srt` or `vtt` (subtitles) |
 | `application/rtf`, `text/rtf` (including the decompressed RTF body of a `.msg`) | go-fast-rtf |
 
 The `charset` parameter the message gives a text part (from its
 `Content-Type`, or `PR_INTERNET_CPID` in a `.msg`) goes to go-fast-html as
 `Extractor.Charset`, the transport-layer encoding: it wins over a
 `<meta>` declaration and loses only to a byte order mark. It applies to
-HTML, Markdown, plain text, CSV and TSV; a notebook is JSON, in UTF-8,
-and an EPUB's chapters declare their own. An attachment that declares no
+HTML, XHTML, Markdown, plain text, CSV, TSV, JSON, YAML and subtitles; a notebook is JSON, in UTF-8,
+and an EPUB's chapters and a saved page's parts declare their own. An attachment that declares no
 set is left to go-fast-html, which reads a `<meta>` declaration and
 otherwise recognises the set from the bytes where one is certain; where it
 cannot (`gofasthtml.ErrEncodingUnknown`), the command's `-charset`, if
@@ -109,11 +114,14 @@ given, is used, and otherwise the attachment is listed with
 An attachment declared `application/octet-stream`, or with no type (as
 Outlook keeps many), is read by the extension of its name: `.eml`,
 `.msg`, `.htm`, `.html`, `.xhtml`, `.txt`, `.md`, `.rtf`, `.csv`, `.tsv`,
-`.tab`, `.ipynb`, `.epub`, `.ics`, `.ifb`, `.vcs`, `.vcf` and `.vcard` as
-the types above. A declared type is never second-guessed.
+`.tab`, `.ipynb`, `.epub`, `.json`, `.jsonl`, `.ndjson`, `.jsonlines`,
+`.geojson`, `.jsonc`, `.yaml`, `.yml`, `.mht`, `.mhtml`, `.srt`, `.vtt`,
+`.webvtt`, `.ics`, `.ifb`, `.vcs`, `.vcf` and `.vcard` as the types above. A declared type is never second-guessed.
 
 Every other attachment is listed with its name and size
-(`child.unsupported`). Core's depth limit applies. Only `cmd/gofastemail`
+(`child.unsupported`): the umbrella command `gofast` of
+[go-fast](https://github.com/AOShei/go-fast) reads mail with attachments
+of other formats. Core's depth limit applies. Only `cmd/gofastemail`
 imports go-fast-html and go-fast-rtf; the library package imports core
 and the standard library only, and a test checks that.
 

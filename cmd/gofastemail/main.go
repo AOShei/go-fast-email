@@ -18,8 +18,11 @@
 // Embedded documents are extracted too: attached messages, calendars
 // (an invitation's text/calendar alternative) and contact lists by this
 // library; HTML, XHTML, Markdown and plain text bodies and attachments,
-// and CSV, TSV, Jupyter notebook and EPUB attachments, by go-fast-html;
-// RTF ones by go-fast-rtf. Other attachments are listed.
+// and CSV, TSV, Jupyter notebook, EPUB, JSON, YAML, saved web page
+// (MHTML) and subtitle (SubRip, WebVTT) attachments, by go-fast-html;
+// RTF ones by go-fast-rtf. Other attachments are listed only: the command
+// gofast of github.com/AOShei/go-fast reads mail with attachments of
+// other formats.
 // Markdown and text include them, each after a line naming it, unless
 // -children=false. The library itself reads none of these formats: a
 // program passes its own Options.Child.
@@ -269,8 +272,10 @@ func dispatcher(extractor *gofastemail.Extractor) gofastcore.ChildFunc {
 				return e.Extract(ctx, r, size, o)
 			}
 			return extractor.Extract(ctx, r, size, o)
-		case "text/html", "application/xhtml+xml":
+		case "text/html":
 			return text(&gofasthtml.Extractor{Format: "html", Charset: charsetOf(mimeType)})
+		case "application/xhtml+xml":
+			return text(&gofasthtml.Extractor{Format: "xhtml", Charset: charsetOf(mimeType)})
 		case "text/markdown":
 			return text(&gofasthtml.Extractor{Format: "md", Charset: charsetOf(mimeType)})
 		case "text/plain":
@@ -285,6 +290,16 @@ func dispatcher(extractor *gofastemail.Extractor) gofastcore.ChildFunc {
 			return (&gofasthtml.Extractor{Format: "ipynb"}).Extract(ctx, r, size, o)
 		case "application/epub+zip":
 			return (&gofasthtml.Extractor{Format: "epub"}).Extract(ctx, r, size, o)
+		case "application/json", "application/x-ndjson", "application/jsonl", "application/geo+json":
+			return text(&gofasthtml.Extractor{Format: "json", Charset: charsetOf(mimeType)})
+		case "application/yaml", "application/x-yaml", "text/yaml", "text/x-yaml":
+			return text(&gofasthtml.Extractor{Format: "yaml", Charset: charsetOf(mimeType)})
+		case "application/x-subrip", "text/srt":
+			return text(&gofasthtml.Extractor{Format: "srt", Charset: charsetOf(mimeType)})
+		case "text/vtt":
+			return text(&gofasthtml.Extractor{Format: "vtt", Charset: charsetOf(mimeType)})
+		case "multipart/related", "application/x-mimearchive":
+			return (&gofasthtml.Extractor{Format: "mht"}).Extract(ctx, r, size, o)
 		case "application/rtf", "text/rtf":
 			return (&gofastrtf.Extractor{}).Extract(ctx, r, size, o)
 		}
@@ -301,6 +316,11 @@ var byExtension = map[string]string{
 	".txt": "text/plain", ".md": "text/markdown", ".rtf": "application/rtf",
 	".csv": "text/csv", ".tsv": "text/tab-separated-values", ".tab": "text/tab-separated-values",
 	".ipynb": "application/x-ipynb+json", ".epub": "application/epub+zip",
+	".json": "application/json", ".jsonl": "application/x-ndjson", ".ndjson": "application/x-ndjson",
+	".jsonlines": "application/x-ndjson", ".geojson": "application/geo+json", ".jsonc": "application/json",
+	".yaml": "application/yaml", ".yml": "application/yaml",
+	".mht": "application/x-mimearchive", ".mhtml": "application/x-mimearchive",
+	".srt": "application/x-subrip", ".vtt": "text/vtt", ".webvtt": "text/vtt",
 	".ics": "text/calendar", ".ifb": "text/calendar", ".vcs": "text/x-vcalendar",
 	".vcf": "text/vcard", ".vcard": "text/vcard",
 }

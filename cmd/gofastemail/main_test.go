@@ -433,3 +433,39 @@ func TestDispatcherCalendarCharset(t *testing.T) {
 		}
 	}
 }
+
+// TestDispatcherHTMLFormats: JSON, YAML, saved web page (MHTML) and
+// subtitle attachments go to go-fast-html by their declared type, or by
+// their extension when the type says nothing; XHTML is read as XHTML, so
+// a self-closing script closes.
+func TestDispatcherHTMLFormats(t *testing.T) {
+	child := dispatcher(&gofastemail.Extractor{})
+	const mht = "From: <Saved by Blink>\r\nSubject: page\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/html\r\nContent-Location: https://example.org/\r\n\r\n<p>Saved page.</p>\r\n--B--\r\n"
+	for _, c := range []struct{ name, mime, body, format, text string }{
+		{"x", "application/json", `{"title":"Report"}`, "json", "Report"},
+		{"data.json", "application/octet-stream", `{"title":"Report"}`, "json", "Report"},
+		{"rows.ndjson", "", `{"a":"one"}` + "\n" + `{"a":"two"}` + "\n", "json", "one"},
+		{"x", "application/yaml", "title: Report\n", "yaml", "Report"},
+		{"conf.YML", "application/octet-stream", "title: Report\n", "yaml", "Report"},
+		{"x", "application/x-subrip", "1\n00:00:01,000 --> 00:00:02,000\nHello there.\n", "srt", "Hello there."},
+		{"talk.vtt", "application/octet-stream", "WEBVTT\n\n00:01.000 --> 00:02.000\nHello there.\n", "vtt", "Hello there."},
+		{"x", "multipart/related", mht, "mht", "Saved page."},
+		{"page.mhtml", "application/octet-stream", mht, "mht", "Saved page."},
+		{"x", "application/xhtml+xml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Before<script src="a.js"/></p><p>After.</p></body></html>`, "xhtml", "After."},
+	} {
+		doc, err := child(context.Background(), c.name, c.mime, strings.NewReader(c.body), int64(len(c.body)), &gofastcore.Options{})
+		if err != nil {
+			t.Errorf("%s %s: %v", c.name, c.mime, err)
+			continue
+		}
+		if err := doc.Validate(); err != nil {
+			t.Errorf("%s %s: Validate: %v", c.name, c.mime, err)
+		}
+		if doc.Source.Format != c.format {
+			t.Errorf("%s %s: format %q, want %q", c.name, c.mime, doc.Source.Format, c.format)
+		}
+		if got := doc.Text(); !strings.Contains(got, c.text) {
+			t.Errorf("%s %s: text %q, want %q in it", c.name, c.mime, got, c.text)
+		}
+	}
+}
