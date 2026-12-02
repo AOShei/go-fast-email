@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
 - **Base64 is decoded and checked in one pass.** A body or a vCard value
   in base64 was decoded by go-fast-core's `rfc822.Base64` and then read
   again by `rfc822.Base64Bad` for characters outside the alphabet (the
