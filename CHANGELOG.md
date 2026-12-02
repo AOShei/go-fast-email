@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **Base64 is decoded and checked in one pass.** A body or a vCard value
+  in base64 was decoded by go-fast-core's `rfc822.Base64` and then read
+  again by `rfc822.Base64Bad` for characters outside the alphabet (the
+  `input.repaired` warning "base64 with characters outside its
+  alphabet; they are skipped"). One loop now does both, with a table of
+  the kinds of byte; it gives the bytes and the answer the two give
+  (`TestDecodeBase64` holds it to them, and a differential fuzz ran 2.9
+  million inputs). Measured with the processor's instruction counter,
+  library only, one worker, base and head in turns, best of four rounds:
+  the 7,551 bench messages take 1.75% fewer instructions, the 16 bench
+  mailboxes 2.06% fewer; the corpus's 44 .msg files are unchanged
+  (-0.27% best of eight rounds with the collector, +0.01% without it:
+  they hold no MIME base64). Allocations and bytes are the same. Over
+  the bench messages and mailboxes and the corpus's mail, mailboxes,
+  .msg, iCalendar and vCard files (held-out files run and counted
+  only), as JSON and Markdown and from the library with and without
+  spans, the output and the warnings are byte for byte the same.
+
 ## v0.5.0 (2026-12-02)
 
 - **Pins go-fast-core v0.2.3.** The command uses core's
