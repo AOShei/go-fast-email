@@ -1366,7 +1366,7 @@ func (r *reader) decode(m *message, cte string, body []byte) ([]byte, bool) {
 	switch cte {
 	case "base64":
 		var bad bool
-		if out, bad = decodeBase64(body); bad {
+		if out, bad = rfc822.Base64Checked(body); bad {
 			m.warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, "base64 with characters outside its alphabet; they are skipped")
 		}
 	case "quoted-printable":

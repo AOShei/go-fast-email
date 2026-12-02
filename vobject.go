@@ -241,7 +241,7 @@ func (v *vstate) decoded(p *vobj.Property) []byte {
 		out = rfc822.QuotedPrintable([]byte(p.Value))
 	case "B":
 		var bad bool
-		if out, bad = decodeBase64([]byte(p.Value)); bad {
+		if out, bad = rfc822.Base64Checked([]byte(p.Value)); bad {
 			v.m.warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, "base64 with characters outside its alphabet; they are skipped")
 		}
 	default:
