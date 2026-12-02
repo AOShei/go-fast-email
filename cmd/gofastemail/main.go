@@ -123,7 +123,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		opts.Parts = gofastcore.PartRange{First: a, Last: b}
 	}
 	extractor := &gofastemail.Extractor{MaxMessageBytes: *maxMessage, Charset: *cs}
-	opts.Child = dispatcher(extractor)
+	opts.Child = pointToGofast(dispatcher(extractor))
 
 	var inputs []string
 	status := 0
@@ -388,3 +388,22 @@ func moduleVersion() string {
 	}
 	return "(devel)"
 }
+
+// pointToGofast ends the message of an embedded file the command does not
+// read (ErrUnsupported, listed with child.unsupported) by naming the
+// command that reads it: library commands read their own formats, and the
+// formats of the extractors they import one way (go-fast-core's README,
+// Dependencies).
+func pointToGofast(child gofastcore.ChildFunc) gofastcore.ChildFunc {
+	return func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		doc, err := child(ctx, name, mime, r, size, o)
+		if errors.Is(err, gofastcore.ErrUnsupported) {
+			err = fmt.Errorf("%w; %s", err, readByGofast)
+		}
+		return doc, err
+	}
+}
+
+// readByGofast ends the message of an embedded file the command does not
+// read.
+const readByGofast = "the command gofast of github.com/AOShei/go-fast reads embedded files of every go-fast format"
