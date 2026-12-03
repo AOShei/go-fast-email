@@ -83,7 +83,22 @@ type reader struct {
 type message struct {
 	// part is the message's part. Its blocks are the heading and the
 	// headers, then the body's blocks as they are read.
-	part     gofastcore.Part
+	part gofastcore.Part
+	// Where the message's bytes stand in the file, for Loc.Offset: base
+	// is the offset of its first byte; shifts are the offsets, in the
+	// bytes read, of the lines a mailbox's ">From " quoting was undone in
+	// (each a byte further in the file); placed is false for a message
+	// whose bytes are not those of a file (an Outlook message's).
+	base   int64
+	shifts []int
+	placed bool
+	// envelopeAt and envelopeEnd are where a mailbox message's "From "
+	// line begins and ends (its line break left out) in the file, before
+	// its bytes.
+	envelopeAt, envelopeEnd int64
+	// body is the body of the part being read, as written, for the
+	// offsets of the blocks made of it (plainText).
+	body     bodySource
 	cut      bool // the text budget is spent
 	undecode bool // the decode budget is spent
 	parts    int  // MIME parts seen
@@ -570,7 +585,9 @@ func (r *reader) eml(src io.ReaderAt, size int64) (*gofastcore.Document, error) 
 	if got, err := src.ReadAt(raw, 0); int64(got) < n {
 		return nil, fmt.Errorf("gofastemail: reading: %v: %w", err, gofastcore.ErrMalformed)
 	}
-	raw = bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF"))
+	trimmed := bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF"))
+	bom := int64(len(raw) - len(trimmed))
+	raw = trimmed
 	// The header is read once: for whether this is a message at all, and
 	// for the message. It is read until the message is.
 	s := getScratch()
@@ -587,7 +604,7 @@ func (r *reader) eml(src io.ReaderAt, size int64) (*gofastcore.Document, error) 
 	}
 	r.doc = gofastcore.New("eml")
 	r.doc.Source = gofastcore.Source{Format: "eml", Name: r.opts.Name, MIME: "message/rfc822", Size: size}
-	m := &message{inline: true, def: r.e.Charset}
+	m := &message{inline: true, def: r.e.Charset, base: bom, placed: true}
 	if size > n {
 		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("message of %d bytes read to %d", size, n))
 	}
@@ -634,8 +651,7 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 	report := m.decoding()
 
 	// The header fields as text, in order.
-	type field struct{ key, name, value string }
-	fields := make([]field, 0, len(h))
+	fields := make([]headerText, 0, len(h))
 	for _, f := range h {
 		d, c := rfc822.DecodeText(f.Value, report)
 		key := lowerKey(f.Name)
@@ -650,7 +666,7 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 			m.cuts(c)
 		}
 		v := m.line(d)
-		fields = append(fields, field{key, clean.Line(f.Name), v})
+		fields = append(fields, headerText{key, clean.Line(f.Name), v})
 	}
 	get := func(key string) []string {
 		var out []string
@@ -674,7 +690,21 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 			lines = append(lines, s.label+": "+v)
 		}
 	}
+	before := len(m.part.Blocks)
 	headersAt := r.head(m, subject, lines)
+	if m.placed {
+		// The heading and the headers block stand where their fields do.
+		if subject != "" && len(m.part.Blocks) > before && m.part.Blocks[before].Kind == gofastcore.KindHeading {
+			if s, e, ok := fieldSpan(h, fields, func(k string) bool { return k == "subject" }); ok {
+				m.locate(&m.part.Blocks[before], s, e)
+			}
+		}
+		if headersAt >= 0 {
+			if s, e, ok := fieldSpan(h, fields, func(k string) bool { return k != "subject" && isShown(k) }); ok {
+				m.locate(&m.part.Blocks[headersAt], s, e)
+			}
+		}
+	}
 
 	if m.inline {
 		md := &r.doc.Metadata
@@ -705,10 +735,25 @@ func (r *reader) readMessage(m *message, raw []byte, number int, envelope string
 				unshown = append(unshown, headerField{f.name, f.name + ": " + f.value, f.value})
 			}
 		}
-		r.headersNote(m, unshown)
+		if r.headersNote(m, unshown) && m.placed {
+			// From the "From " line, where there is one, to the last
+			// field not shown.
+			s, e, ok := fieldSpan(h, fields, func(k string) bool { return !isShown(k) })
+			b := &m.part.Blocks[len(m.part.Blocks)-1]
+			switch {
+			case envelope != "":
+				end := m.envelopeEnd
+				if ok {
+					end = m.fileOffset(e)
+				}
+				b.Loc.Offset, b.Loc.Length = m.envelopeAt, end-m.envelopeAt
+			case ok:
+				m.locate(b, s, e)
+			}
+		}
 	}
 
-	r.entity(m, h, raw[bodyAt:], 0, false, "text/plain")
+	r.entity(m, h, raw[bodyAt:], bodyAt, 0, false, "text/plain")
 	r.tail(m, headersAt)
 }
 
@@ -796,7 +841,7 @@ type headerField struct{ name, line, value string }
 // does not show (one "Name: value" per line). A header is a header
 // whatever it holds: it keeps its provenance in the note's type, and no
 // display reason is set (the format declares none).
-func (r *reader) headersNote(m *message, fields []headerField) {
+func (r *reader) headersNote(m *message, fields []headerField) bool {
 	lines := make([]string, len(fields))
 	for i, f := range fields {
 		lines[i] = f.line
@@ -804,7 +849,9 @@ func (r *reader) headersNote(m *message, fields []headerField) {
 	if t := gofastcore.ExpandLigatures(strings.TrimSpace(strings.Join(lines, "\n"))); t != "" && r.take(m, gofastcore.BlockCost+len(t)) {
 		m.part.Blocks = append(m.part.Blocks, gofastcore.Block{Kind: gofastcore.KindNote, Text: t,
 			Attrs: map[string]string{gofastcore.AttrNoteType: NoteHeaders}})
+		return true
 	}
+	return false
 }
 
 // head adds the heading that holds the subject and the block of the
@@ -917,10 +964,11 @@ func (r *reader) headerLimits(m *message, p rfc822.Problems) {
 	}
 }
 
-// entity reads one MIME entity: its header h and its body. alt is set
+// entity reads one MIME entity: its header h and its body, which begins
+// at offset at of the message's bytes (-1 when not known). alt is set
 // inside an alternative that does not give the message's blocks: there
 // every text part is extracted as an embedded document.
-func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt bool, defaultType string) {
+func (r *reader) entity(m *message, h rfc822.Header, body []byte, at int, depth int, alt bool, defaultType string) {
 	if r.ctx.Err() != nil {
 		return
 	}
@@ -972,6 +1020,7 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 			if body, ok = r.decode(m, cte, body); !ok {
 				return
 			}
+			at = -1 // the parts are in the decoded body, not the message
 		}
 		if boundary == "" {
 			m.warnEach(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, "no boundary", mediatype, mediatype, mediatype+" body with no boundary; read as text", false,
@@ -981,7 +1030,7 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 			r.leaf(m, "text/plain", params, name, false, alt, body, false)
 			return
 		}
-		r.multipart(m, mediatype, params, body, depth, alt)
+		r.multipart(m, mediatype, params, body, at, depth, alt)
 		return
 	}
 	if mediatype == "message/external-body" {
@@ -1002,6 +1051,9 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 			"parts whose content is outside the message")
 	}
 	data, _ := r.decode(m, cte, body) // nil when over the limit
+	// The body as written, for the places of the blocks made of it.
+	m.body = bodySource{raw: body, at: at, cte: cte}
+	defer func() { m.body = bodySource{at: -1} }()
 	cid := contentID(h)
 	if rel != nil && !attachment && rel.refers(cid) {
 		// A resource of an HTML page the message shows (a picture of an
@@ -1080,6 +1132,10 @@ func (r *reader) image(m *message, mediatype, name, desc, cid string, data []byt
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: text, Image: img}
 	if name != "" {
 		b.Attrs = map[string]string{gofastcore.AttrName: name}
+	}
+	if src := m.body; src.raw != nil && src.at >= 0 {
+		// The picture's place: its part's body as written.
+		m.locate(&b, src.at, src.at+len(src.raw))
 	}
 	m.part.Blocks = append(m.part.Blocks, b)
 }
@@ -1189,16 +1245,55 @@ func (r *reader) plainText(m *message, label string, o textbody.Options, data []
 	if data == nil {
 		return
 	}
-	text, res := rfc822.DecodeCharsetDefault(label, m.def, data)
+	text, res, cmap := rfc822.DecodeCharsetMap(label, m.def, data)
 	if !res.Known || res.Replaced || res.Detected != "" {
 		if label == "" {
 			label = "us-ascii"
 		}
 		m.charsetReport()(rfc822.NormalizeCharset(label), res)
 	}
-	text = m.text(text)
+	src := m.body
+	if !m.placed || src.raw == nil || src.at < 0 {
+		text = m.text(text)
+		m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, text, o, func(n int) bool { return r.take(m, n) })
+		return
+	}
+	// Each block's place, taken back through the cleaning, the character
+	// set and the transfer encoding to the body as written, and so to the
+	// file.
+	decoded := text
+	text = m.text(decoded)
+	// The blocks begin and end with lines, which cleaning keeps: their
+	// places are found by counting lines where the line breaks are simple,
+	// and by stepping through the cleaning otherwise (its map holds a copy
+	// of the text, made only then).
+	var cstart, cend func(int) int
+	if simpleLines(decoded, text) {
+		lm := &lineMap{cleaned: text, decoded: decoded}
+		cstart, cend = lm.start, lm.end
+	} else {
+		_, _, kmap := clean.TextMapN(decoded)
+		cstart, cend = kmap.Source, kmap.Source
+	}
+	tmap := rfc822.NewTransferMap(src.cte, src.raw)
+	first := len(m.part.Blocks)
+	type span struct{ start, end int }
+	var spans []span
+	o.Spans = func(start, end int) { spans = append(spans, span{start, end}) }
 	m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, text, o, func(n int) bool { return r.take(m, n) })
+	for i, sp := range spans {
+		start := tmap.Source(cmap.Source(cstart(sp.start)))
+		end := tmap.End(cmap.Source(cend(sp.end)))
+		m.locate(&m.part.Blocks[first+i], src.at+start, src.at+max(end, start))
+		if spanCheck != nil {
+			spanCheck(src.raw, src.cte, label, m.def, res, start, max(end, start), m.part.Blocks[first+i].Text)
+		}
+	}
 }
+
+// spanCheck, set by tests, is called with each body block's place in its
+// part's body as written, to check it holds the block's text.
+var spanCheck func(raw []byte, cte, label, def string, res rfc822.CharsetResult, start, end int, text string)
 
 // textChild extracts a text/plain part that is not an attachment and does
 // not give the message's blocks (an alternative) as an embedded document
@@ -1251,7 +1346,7 @@ func (e *Extractor) textDocument(ctx context.Context, label string, enc textbody
 }
 
 // multipart reads a multipart body.
-func (r *reader) multipart(m *message, mediatype string, params map[string]string, body []byte, depth int, alt bool) {
+func (r *reader) multipart(m *message, mediatype string, params map[string]string, body []byte, at int, depth int, alt bool) {
 	boundary := params["boundary"]
 	left := max(r.e.maxParts()-m.parts, 0)
 	mp := rfc822.Split(body, boundary, left+1)
@@ -1269,7 +1364,7 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 				return fmt.Sprintf("bodies of %s media types with no closing boundary (%s); the last part of each runs to its end", count, list)
 			})
 	}
-	r.stored(m, NotePreamble, mp.Preamble)
+	r.stored(m, NotePreamble, mp.Preamble, at) // the body's start
 	defaultType := "text/plain"
 	if mediatype == "multipart/digest" {
 		defaultType = "message/rfc822"
@@ -1277,12 +1372,17 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 	type sub struct {
 		h    rfc822.Header
 		body []byte
+		at   int // where the body begins in the message's bytes, -1 if not known
 	}
 	subs := make([]sub, 0, len(mp.Parts))
-	for _, p := range mp.Parts {
-		h, at, prob := rfc822.ParseHeader(p, r.e.maxHeader())
+	for i, p := range mp.Parts {
+		h, bodyAt, prob := rfc822.ParseHeader(p, r.e.maxHeader())
 		r.headerProblems(m, prob)
-		subs = append(subs, sub{h, p[at:]})
+		s := sub{h, p[bodyAt:], -1}
+		if at >= 0 {
+			s.at = at + mp.Offsets[i] + bodyAt
+		}
+		subs = append(subs, s)
 	}
 	if mediatype == "multipart/alternative" && len(subs) > 1 {
 		plain := -1
@@ -1313,7 +1413,7 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 				})
 		}
 		for i, s := range subs {
-			r.entity(m, s.h, s.body, depth+1, alt || plain >= 0 && i != plain, defaultType)
+			r.entity(m, s.h, s.body, s.at, depth+1, alt || plain >= 0 && i != plain, defaultType)
 		}
 	} else if mediatype == "multipart/related" {
 		// The root is the part the start parameter names, else the
@@ -1336,25 +1436,25 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 			} else {
 				m.sibling = rel
 			}
-			r.entity(m, s.h, s.body, depth+1, alt, defaultType)
+			r.entity(m, s.h, s.body, s.at, depth+1, alt, defaultType)
 			rel.root, m.sibling = false, nil
 		}
 		m.rels = m.rels[:len(m.rels)-1]
 	} else {
 		for _, s := range subs {
-			r.entity(m, s.h, s.body, depth+1, alt, defaultType)
+			r.entity(m, s.h, s.body, s.at, depth+1, alt, defaultType)
 		}
 	}
 	if mp.More {
 		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the message has more than %d MIME parts; the rest are not read", r.e.maxParts()))
 	}
-	r.stored(m, NoteEpilogue, mp.Epilogue)
+	r.stored(m, NoteEpilogue, mp.Epilogue, epilogueAt(at, body, mp.Epilogue))
 }
 
 // stored adds the text of a preamble or epilogue as a note whose type
 // says where it came from. No display reason is set: the format declares
 // none.
-func (r *reader) stored(m *message, kind string, raw []byte) {
+func (r *reader) stored(m *message, kind string, raw []byte, at int) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return
 	}
@@ -1366,8 +1466,12 @@ func (r *reader) stored(m *message, kind string, raw []byte) {
 	if !r.take(m, gofastcore.BlockCost+len(text)) {
 		return
 	}
-	m.part.Blocks = append(m.part.Blocks, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
-		Attrs: map[string]string{gofastcore.AttrNoteType: kind}})
+	b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+		Attrs: map[string]string{gofastcore.AttrNoteType: kind}}
+	if at >= 0 {
+		m.locate(&b, at, at+len(raw))
+	}
+	m.part.Blocks = append(m.part.Blocks, b)
 }
 
 // decode undoes a transfer encoding, within the decode budget.
@@ -1436,3 +1540,17 @@ func (r *reader) child(m *message, name, mime string, data []byte, attachment, o
 		m.attached = append(m.attached, gofastcore.ExpandLigatures(label))
 	}
 }
+
+// epilogueAt is where a multipart body's epilogue, the end of the body,
+// begins in the message's bytes, the body beginning at at (-1 if not
+// known).
+func epilogueAt(at int, body, epilogue []byte) int {
+	if at < 0 {
+		return -1
+	}
+	return at + len(body) - len(epilogue)
+}
+
+// headerText is a header field as text: its name in lowercase (its key),
+// as written, and its value decoded, in the order of the header.
+type headerText struct{ key, name, value string }

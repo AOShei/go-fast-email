@@ -26,6 +26,12 @@ func TextN(s string) (string, int) {
 	return core.String([]byte(s), core.Ligatures)
 }
 
+// TextMapN is TextN, and a map from offsets in the text back to offsets in
+// s.
+func TextMapN(s string) (string, int, *core.Map) {
+	return core.StringMap([]byte(s), core.Ligatures)
+}
+
 // LineN is Line, and the number of control characters removed: not
 // counting tab and line breaks, which become spaces.
 func LineN(s string) (string, int) {

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("Subject: =?utf\x9c\x9c\x7f\xff\xff\xff?a\xb6\xb6\xb6\xb6\xb6\xb6\xb6\xb6?=\r\n =?utf-8?q?b?=\r\nFrom: a\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx=C3=A9y =\f\n\x00\x00\x01\x00gggg\r\n\r\nw\r\n")

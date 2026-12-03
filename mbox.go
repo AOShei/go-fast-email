@@ -22,9 +22,11 @@ const DefaultMaxParts = 1_000_000
 // (as text, bytes not valid UTF-8 become U+FFFD).
 const maxEnvelope = 1024
 
-// span is one message of a mailbox: the bytes after its "From " line.
+// span is one message of a mailbox: the bytes after its "From " line, and
+// where that line begins.
 type span struct {
 	start, end int64
+	from       int64
 	envelope   string
 	// long: the bytes of the "From " line, where it is cut to its first
 	// maxEnvelope bytes in the envelope; 0 otherwise.
@@ -95,8 +97,19 @@ func (r *reader) mboxMessage(src io.ReaderAt, s span, number int) gofastcore.Par
 	defer putBuffer(buf)
 	got, _ := src.ReadAt(buf, s.start)
 	raw := buf[:got]
+	m.base, m.placed, m.envelopeAt, m.envelopeEnd = s.start, true, s.from, s.start
+	// The "From " line ends before its line break, where it has one.
+	var before [2]byte
+	if k := min(s.start-s.from, 2); k > 0 {
+		if n, _ := src.ReadAt(before[2-k:], s.start-k); int64(n) == k && before[1] == '\n' {
+			m.envelopeEnd--
+			if k == 2 && before[0] == '\r' {
+				m.envelopeEnd--
+			}
+		}
+	}
 	if !s.counted {
-		raw = unquote(raw)
+		raw, m.shifts = unquote(raw)
 	}
 	// A part takes from the text budget what a block does, so that a
 	// mailbox of a great many empty messages is bounded too.
@@ -113,14 +126,17 @@ func (r *reader) mboxMessage(src io.ReaderAt, s span, number int) gofastcore.Par
 }
 
 // unquote removes one ">" from every line that begins with one or more
-// ">" and then "From " (mboxrd).
+// ">" and then "From " (mboxrd), and returns where those lines begin in
+// what it returns, in order: from each of them on, a byte of the result
+// stands one byte further in b than before.
 //
 // The lines are moved down in b, which is returned shortened: a line is
 // never written past where it was read.
-func unquote(b []byte) []byte {
+func unquote(b []byte) ([]byte, []int) {
 	if !bytes.Contains(b, []byte(">From ")) {
-		return b
+		return b, nil
 	}
+	var shifts []int
 	out := b[:0]
 	for len(b) > 0 {
 		end := bytes.IndexByte(b, '\n') + 1
@@ -130,11 +146,12 @@ func unquote(b []byte) []byte {
 		line := b[:end]
 		if i := bytes.IndexFunc(line, func(r rune) bool { return r != '>' }); i > 0 && bytes.HasPrefix(line[i:], []byte("From ")) {
 			line = line[1:]
+			shifts = append(shifts, len(out))
 		}
 		out = append(out, line...)
 		b = b[end:]
 	}
-	return out
+	return out, shifts
 }
 
 // scanMbox finds the messages of a mailbox and calls emit with each, in
@@ -186,7 +203,7 @@ func scanMbox(src io.ReaderAt, size int64, maxHeader int, emit func(span) bool) 
 			if long <= maxEnvelope {
 				long = 0
 			}
-			cur = &span{start: off, envelope: env, long: long}
+			cur = &span{start: off, from: lineStart, envelope: env, long: long}
 			if end, ok := countedEnd(src, size, off, maxHeader); ok {
 				cur.end, cur.counted = end, true
 				if !emit(*cur) {
