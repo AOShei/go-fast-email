@@ -681,6 +681,11 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 	// An attachment Outlook does not list (a picture shown in the
 	// body) is extracted all the same, and not named in the headers.
 	listed := !ap.bool(pidAttachmentHidden)
+	// Where it stands: its storage in the compound file.
+	if path := strings.Join(ap.prefix, "/"); ap.f != nil && strings.IndexFunc(path, func(c rune) bool { return c < 0x20 || c == 0x7F }) < 0 {
+		m.origin, m.originSet = gofastcore.Location{Path: path}, true
+		defer func() { m.origin, m.originSet = gofastcore.Location{}, false }()
+	}
 	switch method {
 	case attachEmbeddedMsg:
 		embedded(file, listed)
@@ -737,6 +742,7 @@ func (r *reader) embedded(m *message, f *cfb.File, storage []string, name string
 		return
 	}
 	d := o.ExtractChild(r.ctx, name, "application/vnd.ms-outlook", bytes.NewReader(nil), 0)
+	r.placeChild(m, d)
 	m.children = append(m.children, len(r.doc.Children))
 	r.doc.Children = append(r.doc.Children, d)
 	if listed {

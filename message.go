@@ -98,26 +98,32 @@ type message struct {
 	envelopeAt, envelopeEnd int64
 	// body is the body of the part being read, as written, for the
 	// offsets of the blocks made of it (plainText).
-	body     bodySource
-	cut      bool // the text budget is spent
-	undecode bool // the decode budget is spent
-	parts    int  // MIME parts seen
-	children []int
-	attached []string
-	warned   map[string]bool
-	groups   map[string]*group
-	slots    []*slot                // one warning per code other than limit.exceeded
-	counts   []*group               // the warnCount groups
-	head     map[string]rfc822.Cuts // see headCuts
-	props    int                    // property readers made, in an Outlook message or TNEF stream
-	inline   bool                   // a single message: its headers go to the metadata
-	controls int                    // control characters removed from its text
-	def      string                 // Extractor.Charset: the set of text that declares none
-	what     string                 // what the part is, for messages: "" (a message), "calendar", "contact list"
-	id       string                 // the Message-ID, the anchor of the message's blocks
-	rels     []*related             // the multipart/related bodies being read, outermost first
-	sibling  *related               // set for the entity read next: the related body it is a resource of
-	unlisted bool                   // the part being read is one its HTML refers to by cid:: not an attachment
+	body bodySource
+	// origin, when originSet, is where the next embedded document stands
+	// (an Outlook attachment's storage); imageAt is the index plus one of
+	// the picture block made for it, 0 for none (placeChild).
+	origin    gofastcore.Location
+	originSet bool
+	imageAt   int
+	cut       bool // the text budget is spent
+	undecode  bool // the decode budget is spent
+	parts     int  // MIME parts seen
+	children  []int
+	attached  []string
+	warned    map[string]bool
+	groups    map[string]*group
+	slots     []*slot                // one warning per code other than limit.exceeded
+	counts    []*group               // the warnCount groups
+	head      map[string]rfc822.Cuts // see headCuts
+	props     int                    // property readers made, in an Outlook message or TNEF stream
+	inline    bool                   // a single message: its headers go to the metadata
+	controls  int                    // control characters removed from its text
+	def       string                 // Extractor.Charset: the set of text that declares none
+	what      string                 // what the part is, for messages: "" (a message), "calendar", "contact list"
+	id        string                 // the Message-ID, the anchor of the message's blocks
+	rels      []*related             // the multipart/related bodies being read, outermost first
+	sibling   *related               // set for the entity read next: the related body it is a resource of
+	unlisted  bool                   // the part being read is one its HTML refers to by cid:: not an attachment
 }
 
 // related is a multipart/related body being read (RFC 2387): its root,
@@ -1053,6 +1059,7 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, at int, depth 
 	data, _ := r.decode(m, cte, body) // nil when over the limit
 	// The body as written, for the places of the blocks made of it.
 	m.body = bodySource{raw: body, at: at, cte: cte}
+	m.imageAt = 0 // a picture block is this part's, or none
 	defer func() { m.body = bodySource{at: -1} }()
 	cid := contentID(h)
 	if rel != nil && !attachment && rel.refers(cid) {
@@ -1138,6 +1145,7 @@ func (r *reader) image(m *message, mediatype, name, desc, cid string, data []byt
 		m.locate(&b, src.at, src.at+len(src.raw))
 	}
 	m.part.Blocks = append(m.part.Blocks, b)
+	m.imageAt = len(m.part.Blocks) // the embedded document that follows is this picture
 }
 
 // imageRef returns the image ID a Content-ID gives: "cid:" and the
@@ -1317,6 +1325,7 @@ func (r *reader) textChild(m *message, name string, params map[string]string, da
 		return r.e.textDocument(ctx, label, enc, data, co)
 	}
 	d := o.ExtractChild(r.ctx, name, mime, bytes.NewReader(data), int64(len(data)))
+	r.placeChild(m, d)
 	m.children = append(m.children, len(r.doc.Children))
 	r.doc.Children = append(r.doc.Children, d)
 }
@@ -1530,6 +1539,7 @@ func (r *reader) child(m *message, name, mime string, data []byte, attachment, o
 		return
 	}
 	d := r.opts.ExtractChild(r.ctx, name, mime, src, size)
+	r.placeChild(m, d)
 	m.children = append(m.children, len(r.doc.Children))
 	r.doc.Children = append(r.doc.Children, d)
 	if attachment && !m.unlisted {
@@ -1554,3 +1564,35 @@ func epilogueAt(at int, body, epilogue []byte) int {
 // headerText is a header field as text: its name in lowercase (its key),
 // as written, and its value decoded, in the order of the header.
 type headerText struct{ key, name, value string }
+
+// placeChild says where the embedded document d, about to be added to the
+// document's children, stands in the message (Source.Origin): the
+// message's part, and where it is in it: an Outlook attachment's storage
+// (m.origin), or a MIME part's body as written in the file. The picture
+// block made for it, if any, names it (gofastcore.AttrChild).
+func (r *reader) placeChild(m *message, d *gofastcore.Document) {
+	if d == nil {
+		return
+	}
+	at := strconv.Itoa(len(r.doc.Children) + 1)
+	if d.Source.Origin == nil {
+		o := &gofastcore.ChildPlace{Part: m.part.Number}
+		switch src := m.body; {
+		case m.originSet:
+			o.Loc = m.origin
+		case m.placed && src.raw != nil && src.at >= 0:
+			var b gofastcore.Block
+			m.locate(&b, src.at, src.at+len(src.raw))
+			o.Loc = b.Loc
+		}
+		d.Source.Origin = o
+	}
+	if i := m.imageAt - 1; i >= 0 && i < len(m.part.Blocks) && m.part.Blocks[i].Kind == gofastcore.KindImage {
+		b := &m.part.Blocks[i]
+		if b.Attrs == nil {
+			b.Attrs = map[string]string{}
+		}
+		b.Attrs[gofastcore.AttrChild] = at
+	}
+	m.imageAt = 0
+}

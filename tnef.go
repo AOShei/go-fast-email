@@ -36,6 +36,7 @@ func (r *reader) tnefChild(m *message, name, declared string, data []byte, liste
 		return r.e.tnefDocument(ctx, data, co, owned)
 	}
 	d := o.ExtractChild(r.ctx, name, mime, bytes.NewReader(data), int64(len(data)))
+	r.placeChild(m, d)
 	m.children = append(m.children, len(r.doc.Children))
 	r.doc.Children = append(r.doc.Children, d)
 	if listed {

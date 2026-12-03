@@ -469,3 +469,37 @@ func TestDispatcherHTMLFormats(t *testing.T) {
 		}
 	}
 }
+
+// -children=separate writes each embedded document as a document of its
+// own after its message, each traced to where it stands in it.
+func TestChildrenSeparate(t *testing.T) {
+	dir := t.TempDir()
+	eml := "From: a@example.com\r\nSubject: S\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: text/plain\r\n\r\nHello.\r\n" +
+		"--b\r\nContent-Type: text/plain; name=n.txt\r\nContent-Disposition: attachment; filename=n.txt\r\n\r\nA note.\r\n" +
+		"--b--\r\n"
+	path := filepath.Join(dir, "m.eml")
+	if err := os.WriteFile(path, []byte(eml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	if code := run(context.Background(), []string{"-children=separate", path}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d documents: %s", len(lines), out.String())
+	}
+	var parent, child gofastcore.Document
+	if json.Unmarshal([]byte(lines[0]), &parent) != nil || json.Unmarshal([]byte(lines[1]), &child) != nil {
+		t.Fatal("not JSON documents")
+	}
+	o := child.Source.Origin
+	if len(parent.Children) != 0 || o == nil || o.Path != "1" || o.Parent != "m.eml" || o.Part != 1 ||
+		!strings.HasPrefix(eml[o.Loc.Offset:], "A note.") {
+		t.Errorf("parent children %d, child origin %+v", len(parent.Children), o)
+	}
+	if text := runText(t, path, "-children=separate"); !strings.Contains(text, "Hello.") || !strings.Contains(text, "A note.") {
+		t.Errorf("text %q", text)
+	}
+}
