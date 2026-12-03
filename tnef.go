@@ -23,9 +23,9 @@ func isTNEF(mediatype string) bool {
 // by this library: Outlook puts the message's RTF body and its
 // attachments there, and no other extractor reads it. It goes through
 // ExtractChild so that the depth limit and the budgets apply.
-func (r *reader) tnefChild(m *message, name, declared string, data []byte, listed bool) {
+func (r *reader) tnefChild(m *message, name, declared string, data []byte, listed, owned bool) {
 	if data == nil || m.cut || len(data) < 4 || binary.LittleEndian.Uint32(data) != tnef.Signature {
-		r.child(m, name, declared, data, listed)
+		r.child(m, name, declared, data, listed, owned)
 		return
 	}
 	const mime = "application/ms-tnef"
@@ -33,7 +33,7 @@ func (r *reader) tnefChild(m *message, name, declared string, data []byte, liste
 	o := *r.opts
 	o.Child = func(ctx context.Context, _, _ string, _ io.ReaderAt, _ int64, co *gofastcore.Options) (*gofastcore.Document, error) {
 		co.Child = parent
-		return r.e.tnefDocument(ctx, data, co)
+		return r.e.tnefDocument(ctx, data, co, owned)
 	}
 	d := o.ExtractChild(r.ctx, name, mime, bytes.NewReader(data), int64(len(data)))
 	m.children = append(m.children, len(r.doc.Children))
@@ -50,7 +50,7 @@ func (r *reader) tnefChild(m *message, name, declared string, data []byte, liste
 // tnefDocument reads a TNEF stream into a document of one part, of kind
 // message: the subject as heading, the plain body as blocks, the HTML and
 // RTF bodies and the attachments as embedded documents.
-func (e *Extractor) tnefDocument(ctx context.Context, data []byte, opts *gofastcore.Options) (*gofastcore.Document, error) {
+func (e *Extractor) tnefDocument(ctx context.Context, data []byte, opts *gofastcore.Options, owned bool) (*gofastcore.Document, error) {
 	t, err := tnef.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("gofastemail: %v: %w", err, gofastcore.ErrMalformed)
@@ -59,7 +59,7 @@ func (e *Extractor) tnefDocument(ctx context.Context, data []byte, opts *gofastc
 	defer text.Close()
 	ctx, dec := gofastcore.WithDecodeBudget(ctx, opts.Limits, DefaultMaxDecodedBytes)
 	defer dec.Close()
-	r := &reader{e: e, ctx: ctx, opts: opts, text: text, dec: dec}
+	r := &reader{e: e, ctx: ctx, opts: opts, text: text, dec: dec, owned: owned}
 	r.doc = gofastcore.New("tnef")
 	r.doc.Source = gofastcore.Source{Format: "tnef", Name: opts.Name, MIME: "application/ms-tnef", Size: int64(len(data))}
 
@@ -117,7 +117,7 @@ func (e *Extractor) tnefDocument(ctx context.Context, data []byte, opts *gofastc
 			if len(obj) > 16 {
 				inner = r.budget(m, obj[16:])
 			}
-			r.tnefChild(m, file, "application/ms-tnef", inner, listed)
+			r.tnefChild(m, file, "application/ms-tnef", inner, listed, r.owned)
 		})
 	}
 	r.tail(m, -1)
@@ -139,7 +139,7 @@ func (r *reader) tnefFile(src io.ReaderAt, size int64) (*gofastcore.Document, er
 	if got, err := src.ReadAt(data, 0); int64(got) < n {
 		return nil, fmt.Errorf("gofastemail: reading: %v: %w", err, gofastcore.ErrMalformed)
 	}
-	doc, err := r.e.tnefDocument(r.ctx, data, r.opts)
+	doc, err := r.e.tnefDocument(r.ctx, data, r.opts, true) // data was made for it
 	if err != nil {
 		return nil, err
 	}

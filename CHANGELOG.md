@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.1 (2026-12-03)
+
+- **An attachment decoded into a buffer of its own is handed to the child extractor as bytes it may keep** (go-fast-core v0.3.1's `OwnedBytes`), so go-fast-pdf reads an attached PDF in place, without a second copy: a base64 or quoted-printable MIME part, a file read out of an Outlook message's compound file, an RTF body decompressed from one, a vCard or iCalendar attachment, and the files of a TNEF stream (winmail.dat) that is itself owned. A part sent 8bit, 7bit or binary is a slice of the message, whose buffer goes back to its pool, and is handed over as before. Measured with a prototype over 1,089 emails each carrying one PDF of go-fast-pdf's tuning set as a base64 attachment: 15.0% fewer bytes allocated (16.2% over the 561 held-out PDFs, run and counted only), time within 1%, output identical, also with released buffers overwritten. `TestOwnedChildren` and `TestOwnedOutlook` check which parts are owned.
+
+- **The command pins go-fast-html v0.11.1 and go-fast-rtf v0.7.1**, which hand their embedded files over the same way.
+
 ## v0.7.0 (2026-12-03)
 
 - **Pins go-fast-core v0.3.0 (schema 0.4), go-fast-html v0.11.0 and go-fast-rtf v0.7.0.** The library's own output changes only in `schema_version`. The command reads HTML and Markdown bodies and attachments with go-fast-html, whose code blocks now give their language as `Block.Language` (`"language"` on the block in JSON, where it was `Attrs["language"]`), and RTF ones with go-fast-rtf, which takes 26% less time on the corpus's RTF files.
