@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.0 (2026-12-03)
+
+- **Every embedded document says where it stands in its message** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the message's part, and its place there: a MIME part's body as written in the file (`Loc.Offset`/`Length`), an Outlook attachment's storage in the compound file (`Loc.Path`, as `__attach_version1.0_#00000000`). Alternative bodies (an HTML or RTF body of an Outlook message) and a calendar's items give their part. **The block of a picture the message shows names its document** (`Attrs["child"]`, its number among the document's children). Over the shared corpus, every attachment of an `.eml` or `.mbox` has its bytes; output otherwise the same (dev and held-out, held-out run and counted only).
+- **The command writes embedded documents as documents of their own with `-children=separate`**: each after its message, its `source.origin` giving its path among the children, its parent's name and its place; JSON one line per document. `TestChildOrigins`, `TestChildrenSeparate`.
+
 ## v0.9.0 (2026-12-03)
 
 - **An Outlook message's plain body is placed** (the source-traceability audit's fix 5: `.msg` bodies had no place). Each block of the body has `Loc.Path`, the path of the body's stream in the compound file as the file names it (`__substg1.0_1000001F` for Unicode, `…001E` for 8-bit, under an embedded message's storage where it is one), and `Loc.Offset`/`Length`, its bytes in the stream, taken back through the character set (UTF-16, or the message's code page) and the cleaning with go-fast-core's maps, as a MIME body's are. The stream is read once, as before (`props.strRaw`). A body from a TNEF stream, or one whose mapped decoding is not the text read, or under a storage whose name holds a control character, is not placed. Pins go-fast-core v0.4.0.
