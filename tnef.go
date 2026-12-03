@@ -90,6 +90,8 @@ func (e *Extractor) tnefDocument(ctx context.Context, data []byte, opts *gofastc
 	md.Title = gofastcore.ExpandLigatures(subject)
 	if v := clean.Line(p.str(pidMessageClass)); v != "" {
 		md.Extra = map[string]string{"message-class": v}
+		p.named = t.Named > 0
+		m.outlookDetails(p, v)
 	}
 	if v := clean.Line(p.str(pidInternetMessageID)); v != "" {
 		if md.Extra == nil {

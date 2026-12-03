@@ -36,6 +36,9 @@ type TNEFProp struct {
 	ID    uint16
 	Type  uint16 // 0 to take it from Value
 	Value any
+	// LID, for a named property (ID from 0x8000), is its number in its
+	// property set, written after the ID with a zero GUID and kind 0.
+	LID uint32
 }
 
 // TNEFProps encodes a property list (attMsgProps, attAttachment).
@@ -80,6 +83,11 @@ func TNEFProps(props ...TNEFProp) []byte {
 		}
 		out = le.AppendUint16(out, typ)
 		out = le.AppendUint16(out, p.ID)
+		if p.ID >= 0x8000 {
+			out = append(out, make([]byte, 16)...) // the property set's GUID
+			out = le.AppendUint32(out, 0)          // MNID_ID
+			out = le.AppendUint32(out, p.LID)
+		}
 		if variable != nil {
 			out = le.AppendUint32(out, 1)
 			out = le.AppendUint32(out, uint32(len(variable)))

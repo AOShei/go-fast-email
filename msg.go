@@ -120,6 +120,9 @@ type props struct {
 	// decode budget, since a file can give many streams the same sectors
 	// and so be read many times over.
 	r *reader
+	// named is set when the object has named properties (ids from
+	// 0x8000), which are not read (outlookDetails).
+	named bool
 }
 
 func (r *reader) readProps(m *message, f *cfb.File, prefix []string, headerSize int) *props {
@@ -145,6 +148,7 @@ func (r *reader) readProps(m *message, f *cfb.File, prefix []string, headerSize 
 	le := binary.LittleEndian
 	for at := headerSize; at+16 <= len(buf); at += 16 {
 		tag := le.Uint32(buf[at:])
+		p.named = p.named || tag>>16 >= 0x8000
 		switch tag & 0xFFFF {
 		case ptInt32, ptBool, ptTime:
 			p.fixed[tag] = le.Uint64(buf[at+8:])
@@ -512,6 +516,7 @@ func (r *reader) outlook(f *cfb.File, prefix []string, headerSize int) {
 	}
 	if v := line(p.str(pidMessageClass)); v != "" {
 		extra["message-class"] = v
+		m.outlookDetails(p, v)
 	}
 	if v := line(p.str(pidInternetMessageID)); v != "" {
 		extra["message-id"] = v
