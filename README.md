@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.41 s | 26 MB | 0.12 s | 130 MB |
 | 400 | 0.40 s | 39 MB | 0.09 s | 228 MB |
 
-**Status: v0.7.1 (2026-12-03), on go-fast-core v0.3.1 (schema 0.4).** The changes are in
+**Status: v0.7.2 (2026-12-03), on go-fast-core v0.3.1 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -258,7 +258,9 @@ holds the transport headers Outlook keeps, `message-class` and
   old `attBody` in its code page) as blocks; the HTML and compressed RTF
   bodies, the attachments and attached messages (read recursively) as its
   own embedded documents, as for an Outlook message. Named and
-  multi-valued properties are not read. TNEF has been tested only on
+  multi-valued properties are not read; where they hold a calendar
+  item's, a task's or a contact's details, `input.unread_content` says
+  so. TNEF has been tested only on
   streams the tests build, written from [MS-OXTNEF], never on a
   winmail.dat written by Outlook: the public corpus has none.
 - **message/rfc822** and every other part go to `ExtractChild`, named by
@@ -507,6 +509,7 @@ severity is the highest of theirs.
 | `text.control_characters_removed` | Control characters with no meaning as text were removed from the message (info): from its body (text/plain, an Outlook body, stored text) and header values (subject, names and addresses as shown, image descriptions), after decoding. Tab and line ends are not counted; file names, message ids and the `From ` line of a mailbox are names, not text, and are not counted. The message gives the count. Terminal colour codes in build logs are the usual source: their ESC is removed |
 | `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; a part whose transfer encoding is not base64, quoted-printable, 7bit, 8bit or binary, read as it is (severity warning: its text may be wrong); an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
 | `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library (each format has one of the three kinds): `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
+| `input.unread_content` | An Outlook calendar item (an appointment or a meeting request, response or cancellation), task, contact or contact list, in an Outlook message or a TNEF stream, whose details are in named properties, which are not read: its time and place, its dates and status, its addresses and numbers, its members. One warning for the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library: "1 calendar item's time and place". The item is known by its message class (`IPM.Appointment`, `IPM.Schedule.Meeting.*`, `IPM.Task`, `IPM.TaskRequest.*`, `IPM.Contact`, `IPM.DistList`, and a recurring meeting's exception, `IPM.OLE.CLASS.{00061055-0000-0000-C000-000000000046}`); a message of another class, or one with no named properties, says nothing |
 | `limit.exceeded` (error) | Any limit below, and the fixed bounds after it |
 | `part.no_text` (info) | A message, calendar or contact list with no text at all: nothing is missing from the output |
 | `email.component_without_text` (warning) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
@@ -600,7 +603,9 @@ told apart.
 - uuencoded attachments inside text bodies, `message/partial`, and
   `message/external-body` (passed on as embedded documents, never fetched).
 - Outlook named properties (`__nameid_version1.0`), multi-valued
-  properties, and the CRC of compressed RTF.
+  properties, and the CRC of compressed RTF. The details of a calendar
+  item, a task, a contact or a contact list are in named properties:
+  that they are not read is said in `input.unread_content`.
 - Character sets other than those above (UTF-7, ...).
 - Byte offsets (`Loc.Offset`) for a message's blocks: bodies are decoded
   (transfer encoding, character set) and cleaned before they become

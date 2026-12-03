@@ -74,10 +74,14 @@ type Attachment struct {
 
 // Message is what a TNEF stream holds.
 type Message struct {
-	Codepage    uint32 // attOemCodepage, 0 if absent
-	Subject     []byte // attSubject, 8-bit, NUL removed
-	Body        []byte // attBody, 8-bit in Codepage
-	Props       []Prop // attMsgProps
+	Codepage uint32 // attOemCodepage, 0 if absent
+	Subject  []byte // attSubject, 8-bit, NUL removed
+	Body     []byte // attBody, 8-bit in Codepage
+	Props    []Prop // attMsgProps
+	// Named is the number of named properties in attMsgProps, which are
+	// not read: an appointment's time and place, a task's dates, a
+	// contact's details are among them.
+	Named       int
 	Attachments []Attachment
 	// Damaged: the stream ends inside an attribute, a checksum does not
 	// match, or a property list cannot be read to its end.
@@ -133,7 +137,7 @@ func Parse(data []byte) (*Message, error) {
 					m.Codepage = le.Uint32(value)
 				}
 			case attMsgProps:
-				m.Props = m.props(value)
+				m.Props, m.Named = m.props(value)
 			}
 		case 2: // an attachment
 			if id&0xFFFF == attAttachRendData {
@@ -154,7 +158,7 @@ func Parse(data []byte) (*Message, error) {
 			case attAttachData:
 				cur.Data = value
 			case attAttachment:
-				cur.Props = m.props(value)
+				cur.Props, _ = m.props(value)
 			}
 		}
 	}
@@ -178,16 +182,16 @@ func trimNUL(b []byte) []byte {
 
 // props reads an encoded property list ([MS-OXTNEF] 2.1.3.4): a count,
 // then each property's type, id, the name of a named property, and its
-// value or values, each padded to four bytes.
-func (m *Message) props(b []byte) []Prop {
+// value or values, each padded to four bytes. named is the number of
+// named properties met, which are skipped.
+func (m *Message) props(b []byte) (out []Prop, named int) {
 	le := binary.LittleEndian
 	if len(b) < 4 {
 		m.Damaged = true
-		return nil
+		return nil, 0
 	}
 	count := le.Uint32(b)
 	pos := 4
-	var out []Prop
 	need := func(n int) bool {
 		if n < 0 || len(b)-pos < n {
 			m.Damaged = true
@@ -198,21 +202,22 @@ func (m *Message) props(b []byte) []Prop {
 	for i := uint32(0); i < count; i++ {
 		if len(out) >= MaxItems {
 			m.More = true
-			return out
+			return out, named
 		}
 		if !need(4) {
-			return out
+			return out, named
 		}
 		typ, id := le.Uint16(b[pos:]), le.Uint16(b[pos+2:])
 		pos += 4
 		if id >= 0x8000 { // named: a GUID, a kind, and a number or a name
+			named++
 			if !need(20) {
-				return out
+				return out, named
 			}
 			kind := le.Uint32(b[pos+16:])
 			pos += 20
 			if !need(4) {
-				return out
+				return out, named
 			}
 			if kind == 0 {
 				pos += 4
@@ -220,7 +225,7 @@ func (m *Message) props(b []byte) []Prop {
 				n := int(le.Uint32(b[pos:]))
 				pos += 4
 				if !need(padded(n)) {
-					return out
+					return out, named
 				}
 				pos += padded(n)
 			}
@@ -233,13 +238,13 @@ func (m *Message) props(b []byte) []Prop {
 			// A count of values precedes multi-valued properties, and
 			// variable-size ones even when single-valued.
 			if !need(4) {
-				return out
+				return out, named
 			}
 			values = int(le.Uint32(b[pos:]))
 			pos += 4
 			if values < 0 || values > len(b) {
 				m.Damaged = true
-				return out
+				return out, named
 			}
 		}
 		var first []byte
@@ -247,12 +252,12 @@ func (m *Message) props(b []byte) []Prop {
 			var size int
 			if variable {
 				if !need(4) {
-					return out
+					return out, named
 				}
 				size = int(le.Uint32(b[pos:]))
 				pos += 4
 				if !need(padded(size)) {
-					return out
+					return out, named
 				}
 				if v == 0 {
 					first = b[pos : pos+size]
@@ -270,10 +275,10 @@ func (m *Message) props(b []byte) []Prop {
 			default:
 				// A type whose size is unknown: the rest cannot be read.
 				m.Damaged = true
-				return out
+				return out, named
 			}
 			if !need(size) {
-				return out
+				return out, named
 			}
 			if v == 0 {
 				first = b[pos : pos+size]
@@ -284,7 +289,7 @@ func (m *Message) props(b []byte) []Prop {
 			out = append(out, Prop{ID: id, Type: base, Value: first})
 		}
 	}
-	return out
+	return out, named
 }
 
 func padded(n int) int {
