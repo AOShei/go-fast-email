@@ -229,12 +229,27 @@ func (r *reader) takeRead(m *message, n int64) bool {
 
 // str returns a string property, Unicode or 8-bit.
 func (p *props) str(id uint16) string {
+	s, _ := p.strRaw(id)
+	return s
+}
+
+// rawStr is a string property as it stands in its stream: its bytes, its
+// type and the character set they were read in, for the places of the
+// text made of it.
+type rawStr struct {
+	b     []byte
+	typ   uint16
+	label string
+}
+
+// strRaw is str, with the property's bytes as read.
+func (p *props) strRaw(id uint16) (string, rawStr) {
 	if b, ok := p.read(id, ptUnicode); ok {
 		s, res := rfc822.DecodeUTF16(b, true)
 		if res.Replaced {
 			p.m.charsetReport()("utf-16le", res)
 		}
-		return strings.TrimRight(s, "\x00")
+		return strings.TrimRight(s, "\x00"), rawStr{b, ptUnicode, "utf-16le"}
 	}
 	if b, ok := p.read(id, ptString8); ok {
 		b = bytes.TrimRight(b, "\x00")
@@ -246,9 +261,9 @@ func (p *props) str(id uint16) string {
 		if !res.Known || res.Replaced || res.Detected != "" {
 			p.m.charsetReport()(label, res)
 		}
-		return s
+		return s, rawStr{b, ptString8, label}
 	}
-	return ""
+	return "", rawStr{}
 }
 
 func (p *props) int32(id uint16) (int32, bool) {
@@ -564,7 +579,7 @@ func address(name, addr string) string {
 // outlookBody reads the bodies: the plain text gives the blocks, and the
 // HTML and the RTF are embedded documents.
 func (r *reader) outlookBody(m *message, p *props) {
-	plain := p.str(pidBody)
+	plain, raw := p.strRaw(pidBody)
 	html, hasHTML := p.read(pidHTML, ptBinary)
 	if !hasHTML {
 		if s := p.str(pidHTML); s != "" {
@@ -589,7 +604,7 @@ func (r *reader) outlookBody(m *message, p *props) {
 			m.warn(gofastcore.SeverityWarning, WarnAlternatives, fmt.Sprintf("%d alternative bodies (%s), none of them text/plain; each is an embedded document", len(kinds), strings.Join(kinds, ", ")))
 		}
 	}
-	if plain != "" {
+	if plain != "" && !r.placedBody(m, p, plain, raw) {
 		m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, m.text(plain), textbody.Options{}, func(n int) bool { return r.take(m, n) })
 	}
 	if hasHTML {
@@ -731,4 +746,65 @@ func (r *reader) embedded(m *message, f *cfb.File, storage []string, name string
 		}
 		m.attached = append(m.attached, gofastcore.ExpandLigatures(label))
 	}
+}
+
+// placedBody makes the blocks of a message's plain body with their places:
+// the bytes of the body's stream, which Loc.Path names by its path in the
+// compound file, as the file names it. Each block's place is taken back
+// through the cleaning and the character set to the stream's bytes, as
+// plainText takes a MIME body's. It reports false, having made nothing,
+// where that cannot be done: a body read from a TNEF stream, or one whose
+// mapped decoding is not the text read.
+func (r *reader) placedBody(m *message, p *props, plain string, raw rawStr) bool {
+	if p.f == nil || raw.b == nil {
+		return false
+	}
+	stream := ""
+	want := substg(pidBody, raw.typ)
+	for _, name := range p.f.List(p.prefix...) {
+		if strings.EqualFold(name, want) {
+			stream = name
+			break
+		}
+	}
+	if stream == "" {
+		return false
+	}
+	var decoded string
+	var cmap *rfc822.CharsetMap
+	if raw.typ == ptUnicode {
+		decoded, _, cmap = rfc822.DecodeCharsetMap("utf-16le", "", raw.b)
+		decoded = strings.TrimRight(decoded, "\x00")
+	} else {
+		decoded, _, cmap = rfc822.DecodeCharsetMap(raw.label, m.def, raw.b)
+	}
+	if decoded != plain || cmap == nil {
+		return false
+	}
+	text := m.text(decoded)
+	var cstart, cend func(int) int
+	if simpleLines(decoded, text) {
+		lm := &lineMap{cleaned: text, decoded: decoded}
+		cstart, cend = lm.start, lm.end
+	} else {
+		_, _, kmap := clean.TextMapN(decoded)
+		cstart, cend = kmap.Source, kmap.Source
+	}
+	path := strings.Join(append(append([]string(nil), p.prefix...), stream), "/")
+	if strings.IndexFunc(path, func(c rune) bool { return c < 0x20 || c == 0x7F }) >= 0 {
+		// A name with a control character in it (Outlook writes none) is
+		// no path to give: the body is not placed.
+		return false
+	}
+	first := len(m.part.Blocks)
+	type span struct{ start, end int }
+	var spans []span
+	o := textbody.Options{Spans: func(start, end int) { spans = append(spans, span{start, end}) }}
+	m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, text, o, func(n int) bool { return r.take(m, n) })
+	for i, sp := range spans {
+		start, end := cmap.Source(cstart(sp.start)), cmap.Source(cend(sp.end))
+		b := &m.part.Blocks[first+i]
+		b.Loc.Path, b.Loc.Offset, b.Loc.Length = path, int64(start), int64(max(end, start)-start)
+	}
+	return true
 }
