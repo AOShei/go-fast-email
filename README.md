@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.41 s | 26 MB | 0.12 s | 130 MB |
 | 400 | 0.40 s | 39 MB | 0.09 s | 228 MB |
 
-**Status: v0.8.0 (2026-12-03), on go-fast-core v0.3.2 (schema 0.4).** The changes are in
+**Status: v0.9.0 (2026-12-03), on go-fast-core v0.4.0 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -202,7 +202,13 @@ transport headers). An identifier longer than 2,048 bytes, a calendar's
 
 In an `.eml` or `.mbox` file, every block also has `Loc.Offset` and
 `Loc.Length`: the bytes of the file it came from, so that it can be found
-and shown there.
+and shown there. In an Outlook message (`.msg`), a block of the plain body
+has the bytes of the body's stream: `Loc.Path` is the stream's path in the
+compound file, as the file names it (`__substg1.0_1000001F`, or under an
+embedded message's storage), and `Loc.Offset`/`Length` its bytes there
+(UTF-16, or the message's code page), through the character set and the
+cleaning as for a MIME body. A body read from a TNEF stream (`winmail.dat`),
+or under a storage whose name holds a control character, is not placed.
 
 - A block of a text body: from the start of its first line to the end of
   its last, line break left out, as the body is written. Through its
