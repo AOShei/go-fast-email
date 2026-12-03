@@ -77,6 +77,12 @@ func checkDoc(t testing.TB, doc *gofastcore.Document) {
 	onceEach(t, "document", doc.Warnings)
 	for i := range doc.Parts {
 		onceEach(t, fmt.Sprintf("part %d", i+1), doc.Parts[i].Warnings)
+		// Every block's place is bytes of the file.
+		for _, b := range doc.Parts[i].Blocks {
+			if l := b.Loc; l.Offset < 0 || l.Length < 0 || doc.Source.Size > 0 && l.Offset+l.Length > doc.Source.Size {
+				t.Errorf("part %d: %s %q at %d+%d, past the %d bytes of the file", i+1, b.Kind, b.Text, l.Offset, l.Length, doc.Source.Size)
+			}
+		}
 	}
 }
 

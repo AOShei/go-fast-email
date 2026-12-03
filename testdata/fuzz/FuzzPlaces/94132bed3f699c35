@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("From a Mon\vroj\xf4b`T: s,\n>From x\ncY:\nFSubjecYue\nSu\x7f\x00ecy\n")

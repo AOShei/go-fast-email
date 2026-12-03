@@ -69,5 +69,10 @@ func checkOutcome(t *testing.T, doc *gofastcore.Document, err error) {
 	onceEach(t, "document", doc.Warnings)
 	for i := range doc.Parts {
 		onceEach(t, fmt.Sprintf("part %d", i+1), doc.Parts[i].Warnings)
+		for _, b := range doc.Parts[i].Blocks {
+			if l := b.Loc; l.Offset < 0 || l.Length < 0 || l.Offset+l.Length > doc.Source.Size {
+				t.Fatalf("part %d: %s at %d+%d, past the %d bytes of the file", i+1, b.Kind, l.Offset, l.Length, doc.Source.Size)
+			}
+		}
 	}
 }

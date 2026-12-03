@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("From i)\xfd\xf7N\x02\xf0\x00 Mon\xd5Subject: s\n\n\\\x00\x10\x00\x00 x\n\nFr\x91m b T\x91e\nSubject: t@\ny\n")

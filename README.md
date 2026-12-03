@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.41 s | 26 MB | 0.12 s | 130 MB |
 | 400 | 0.40 s | 39 MB | 0.09 s | 228 MB |
 
-**Status: v0.7.2 (2026-12-03), on go-fast-core v0.3.1 (schema 0.4).** The changes are in
+**Status: v0.8.0 (2026-12-03), on go-fast-core v0.3.2 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -199,6 +199,31 @@ the message wherever it is kept, when it has one: the header, or an
 Outlook message's or TNEF stream's `PR_INTERNET_MESSAGE_ID` (or its
 transport headers). An identifier longer than 2,048 bytes, a calendar's
 `UID` too, is not given, with `limit.exceeded`.
+
+In an `.eml` or `.mbox` file, every block also has `Loc.Offset` and
+`Loc.Length`: the bytes of the file it came from, so that it can be found
+and shown there.
+
+- A block of a text body: from the start of its first line to the end of
+  its last, line break left out, as the body is written. Through its
+  transfer encoding (a byte written `=E9` in quoted-printable is its three
+  bytes; in base64, the characters that hold the block's bits), its
+  character set and the cleaning, with go-fast-core's maps
+  (`rfc822.NewTransferMap`, `rfc822.DecodeCharsetMap`, `clean.StringMap`);
+  quote marks and the soft breaks of `format=flowed` are inside the span.
+- The heading: the `Subject` field, from its name to the end of its last
+  line. The headers block: the fields it shows, from the first to the last
+  of them (the `Attachments:` line is not a field). In a mailbox, the
+  headers note: from the message's `From ` line to the last field it holds.
+- A picture shown in the message: its part's body as written. A
+  multipart body's preamble and epilogue: their bytes.
+- In a mailbox, where `>From ` quoting was undone, the offsets are those of
+  the file, the quoting `>` left out.
+
+An Outlook message (`.msg`) and a TNEF stream have none: their streams are
+not bytes of the file in order. An HTML body, and every other part handed
+on, is a document of its own, whose offsets are into the part as given to
+it.
 
 For a single message (`.eml`, `.msg`), `Metadata` has the subject as
 `Title`, the From header as the one entry of `Authors`, the date as
@@ -607,8 +632,5 @@ told apart.
   item, a task, a contact or a contact list are in named properties:
   that they are not read is said in `input.unread_content`.
 - Character sets other than those above (UTF-7, ...).
-- Byte offsets (`Loc.Offset`) for a message's blocks: bodies are decoded
-  (transfer encoding, character set) and cleaned before they become
-  blocks, so offsets into the file would not be meaningful, and offsets
-  into the decoded part would need a map back through the decoding that
-  go-fast-core's `rfc822` and `clean` do not give.
+- Byte offsets (`Loc.Offset`) for the blocks of an Outlook message or a
+  TNEF stream, whose streams are not bytes of the file in order.

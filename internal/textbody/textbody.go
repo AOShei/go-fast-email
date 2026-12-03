@@ -26,17 +26,24 @@ const RoleSignature = gofastcore.RoleSignature
 // this depth, with the ">" marks beyond it kept in the text.
 const MaxQuoteDepth = 64
 
-// Options say how the body is encoded.
+// Options say how the body is encoded, and where its blocks' places go.
 type Options struct {
 	Flowed bool // format=flowed
 	DelSp  bool // delsp=yes: the space before a soft break is not text
+	// Spans, when set, is called with the place in text of each block
+	// added, in order: from the start of its first line to the end of its
+	// last, line break left out (quote marks and joined soft breaks are
+	// inside).
+	Spans func(start, end int)
 }
 
-// line is one logical line: its quote depth and text.
+// line is one logical line: its quote depth and text, and where it stands
+// in the text, from the start of its first line to the end of its last.
 type line struct {
-	depth int
-	text  string
-	sig   bool // the signature separator
+	depth      int
+	text       string
+	sig        bool // the signature separator
+	start, end int
 }
 
 // Blocks appends the blocks of text to dst and returns the result. The
@@ -58,6 +65,7 @@ func Blocks(dst []gofastcore.Block, text string, o Options, take func(int) bool)
 	// next; its text is copied out once, at its length.
 	var para []byte
 	depth, inSig := 0, false
+	start, end := 0, 0 // the paragraph's place in text
 	flush := func() bool {
 		if len(para) == 0 {
 			return true
@@ -78,6 +86,9 @@ func Blocks(dst []gofastcore.Block, text string, o Options, take func(int) bool)
 			return false
 		}
 		blocks = append(blocks, b)
+		if o.Spans != nil {
+			o.Spans(start, end)
+		}
 		return true
 	}
 	cut := false
@@ -103,7 +114,10 @@ func Blocks(dst []gofastcore.Block, text string, o Options, take func(int) bool)
 		}
 		if len(para) > 0 {
 			para = append(para, '\n')
+		} else {
+			start = l.start
 		}
+		end = l.end
 		para = append(para, strings.TrimRight(l.text, " \t")...)
 		return true
 	})
@@ -135,13 +149,15 @@ func each(text string, o Options, yield func(line) bool) {
 		have = false
 		return yield(pending)
 	}
-	for len(text) > 0 {
+	for off := 0; len(text) > 0; {
 		s := text
 		if i := strings.IndexByte(text, '\n'); i >= 0 {
 			s, text = text[:i], text[i+1:]
 		} else {
 			text = ""
 		}
+		at := off
+		off += len(s) + 1
 		depth, rest := quoteDepth(s, o.Flowed)
 		sig := rest == "-- " || rest == "--"
 		if o.Flowed {
@@ -158,11 +174,12 @@ func each(text string, o Options, yield func(line) bool) {
 				joined.WriteString(pending.text)
 			}
 			joined.WriteString(rest)
+			pending.end = at + len(s)
 		} else {
 			if !emit() {
 				return
 			}
-			pending, have = line{depth: depth, text: rest, sig: sig && !joining}, true
+			pending, have = line{depth: depth, text: rest, sig: sig && !joining, start: at, end: at + len(s)}, true
 		}
 		joining = soft
 	}

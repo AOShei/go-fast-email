@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("From: a\nConten\xf4-Transfer-Encoding: base64\n\nUHJlbW\xee\xff\x00HJl\nIGxpZ25lLgoKRGV1eA==")
