@@ -662,7 +662,7 @@ func (v *vstate) event1(c *comp) {
 				v.alts++
 			}
 			n := len(v.r.doc.Children)
-			v.r.child(m, "", "text/html; charset=utf-8", []byte(vobj.Unescape(v.str(p))), false)
+			v.r.child(m, "", "text/html; charset=utf-8", []byte(vobj.Unescape(v.str(p))), false, true)
 			if len(v.r.doc.Children) > n {
 				// Named as an attachment with no name is: by its type.
 				names = append(names, "(text/html)")
@@ -678,7 +678,7 @@ func (v *vstate) event1(c *comp) {
 			if !mediaType(mt) {
 				mt = "application/octet-stream"
 			}
-			v.r.child(m, m.fileName(name), mt, v.decoded(p), true)
+			v.r.child(m, m.fileName(name), mt, v.decoded(p), true, true) // decoded owns its bytes
 		case p.Name == "ATTACH":
 			v.external("ATTACH", strings.TrimSpace(p.Value))
 		}

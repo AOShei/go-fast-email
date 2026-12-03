@@ -595,7 +595,7 @@ func (r *reader) outlookBody(m *message, p *props) {
 		if p.f == nil {
 			html = r.budget(m, html) // from a TNEF stream; read from a compound file, it is counted
 		}
-		r.child(m, "", mime, html, false)
+		r.child(m, "", mime, html, false, p.f != nil || r.owned)
 	}
 	if hasRTF {
 		limit := min(r.e.maxMessage(), max(r.dec.Left(), 0))
@@ -608,7 +608,7 @@ func (r *reader) outlookBody(m *message, p *props) {
 			out = nil
 		}
 		if out != nil {
-			r.child(m, "", "application/rtf", r.budget(m, out), false)
+			r.child(m, "", "application/rtf", r.budget(m, out), false, true) // decompressed into a buffer of its own
 		}
 	}
 }
@@ -667,16 +667,16 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 	case attachOLE:
 		// An OLE object is a storage of the application that made it;
 		// it is listed, not read.
-		r.child(m, file, "application/x-oleobject", nil, listed)
+		r.child(m, file, "application/x-oleobject", nil, listed, false)
 	case attachByReference, attachByRefResolve, attachByRefOnly, attachByWebRef:
 		full := clean.Line(firstOf(ap.str(pidAttachLongPathname), ap.str(pidAttachPathname)))
 		path := m.reference(full)
 		m.warnRef("attachment path", full, path, "an attachment's path: "+path, "attachments' paths")
-		r.child(m, file, mime, nil, listed)
+		r.child(m, file, mime, nil, listed, false)
 	default:
 		data, ok := ap.read(pidAttachData, ptBinary)
 		if !ok {
-			r.child(m, file, mime, nil, listed)
+			r.child(m, file, mime, nil, listed, false)
 			return
 		}
 		if ap.f == nil {
@@ -685,7 +685,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 			data = []byte{}
 		}
 		if isTNEF(mime) || strings.EqualFold(file, "winmail.dat") {
-			r.tnefChild(m, file, mime, data, listed)
+			r.tnefChild(m, file, mime, data, listed, ap.f != nil || r.owned)
 			return
 		}
 		if !listed && strings.HasPrefix(mime, "image/") {
@@ -693,7 +693,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 			// document as well.
 			r.image(m, mime, file, "", strings.Trim(clean.Line(ap.str(pidAttachContentID)), "<> \t"), data)
 		}
-		r.child(m, file, mime, data, listed)
+		r.child(m, file, mime, data, listed, ap.f != nil || r.owned)
 	}
 }
 
@@ -703,7 +703,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 // depth limit and the budgets apply as to any embedded document.
 func (r *reader) embedded(m *message, f *cfb.File, storage []string, name string, listed bool) {
 	if !f.Has(storage...) {
-		r.child(m, name, "application/vnd.ms-outlook", nil, listed)
+		r.child(m, name, "application/vnd.ms-outlook", nil, listed, false)
 		return
 	}
 	parent := r.opts.Child
@@ -713,7 +713,7 @@ func (r *reader) embedded(m *message, f *cfb.File, storage []string, name string
 		return r.e.msgStorage(ctx, f, storage, co)
 	}
 	if m.cut {
-		r.child(m, name, "application/vnd.ms-outlook", nil, listed)
+		r.child(m, name, "application/vnd.ms-outlook", nil, listed, false)
 		return
 	}
 	d := o.ExtractChild(r.ctx, name, "application/vnd.ms-outlook", bytes.NewReader(nil), 0)

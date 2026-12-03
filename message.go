@@ -73,6 +73,10 @@ type reader struct {
 	// (core's README), and in a mailbox two messages may give one
 	// Content-ID to different pictures.
 	cids map[string][sha256.Size]byte
+	// owned says the TNEF stream this reader reads (tnefDocument) is a
+	// buffer of its own that nothing writes into again, so that the
+	// attachments it holds are handed over as owned bytes (see child).
+	owned bool
 }
 
 // message is the state of one message while it is read.
@@ -974,7 +978,7 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 				func(count, list string) string {
 					return fmt.Sprintf("bodies of %s media types with no boundary (%s); read as text", count, list)
 				})
-			r.leaf(m, "text/plain", params, name, false, alt, body)
+			r.leaf(m, "text/plain", params, name, false, alt, body, false)
 			return
 		}
 		r.multipart(m, mediatype, params, body, depth, alt)
@@ -1018,7 +1022,11 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, depth int, alt
 		}
 		r.image(m, mediatype, name, desc, cid, data)
 	}
-	r.leaf(m, mediatype, params, name, attachment, alt, data)
+	// base64 and quoted-printable are decoded into a buffer of the
+	// part's own; any other part is a slice of the message, whose
+	// buffer goes back to its pool.
+	owned := data != nil && (cte == "base64" || cte == "quoted-printable")
+	r.leaf(m, mediatype, params, name, attachment, alt, data, owned)
 }
 
 // maxImageRef bounds the "cid:" address used as an image's ID; a longer
@@ -1113,8 +1121,10 @@ func imageSize(mediatype string, data []byte) (int, int) {
 }
 
 // leaf handles a part that is not multipart. data is nil when its content
-// could not be decoded within the limits; it is then listed only.
-func (r *reader) leaf(m *message, mediatype string, params map[string]string, name string, attachment, alt bool, data []byte) {
+// could not be decoded within the limits; it is then listed only. owned
+// says data is the part's own buffer, which nothing writes into again
+// (see child).
+func (r *reader) leaf(m *message, mediatype string, params map[string]string, name string, attachment, alt bool, data []byte, owned bool) {
 	switch {
 	case mediatype == "text/plain" && !attachment && !alt:
 		r.textBody(m, params, data)
@@ -1124,17 +1134,17 @@ func (r *reader) leaf(m *message, mediatype string, params map[string]string, na
 				rel.html = append(rel.html, data)
 			}
 		}
-		r.child(m, name, m.withCharset(mediatype, params), data, false)
+		r.child(m, name, m.withCharset(mediatype, params), data, false, owned)
 	case mediatype == "text/plain" && alt:
 		r.textChild(m, name, params, data)
 	case isTNEF(mediatype) || strings.EqualFold(name, "winmail.dat"):
-		r.tnefChild(m, name, mediatype, data, true)
+		r.tnefChild(m, name, mediatype, data, true, owned)
 	case strings.HasPrefix(mediatype, "message/"):
-		r.child(m, name, mediatype, data, true)
+		r.child(m, name, mediatype, data, true, owned)
 	case strings.HasPrefix(mediatype, "text/"):
-		r.child(m, name, m.withCharset(mediatype, params), data, attachment || name != "")
+		r.child(m, name, m.withCharset(mediatype, params), data, attachment || name != "", owned)
 	default:
-		r.child(m, name, mediatype, data, true)
+		r.child(m, name, mediatype, data, true, owned)
 	}
 }
 
@@ -1199,7 +1209,7 @@ func (r *reader) plainText(m *message, label string, o textbody.Options, data []
 func (r *reader) textChild(m *message, name string, params map[string]string, data []byte) {
 	mime := m.withCharset("text/plain", params)
 	if data == nil || m.cut {
-		r.child(m, name, mime, data, false)
+		r.child(m, name, mime, data, false, false)
 		return
 	}
 	// What the closure needs, not params: a map it held would be on the
@@ -1250,7 +1260,7 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 			func(count, list string) string {
 				return fmt.Sprintf("bodies of %s media types in which the boundary is never found (%s); read as text", count, list)
 			})
-		r.leaf(m, "text/plain", nil, "", false, alt, body)
+		r.leaf(m, "text/plain", nil, "", false, alt, body, false)
 		return
 	}
 	if !mp.Closed {
@@ -1396,11 +1406,20 @@ func (r *reader) decode(m *message, cte string, body []byte) ([]byte, bool) {
 }
 
 // child hands a part to the extractor of embedded documents. data nil
-// lists it without content.
-func (r *reader) child(m *message, name, mime string, data []byte, attachment bool) {
+// lists it without content. owned says data is a buffer made for it
+// (decoded, or read out of a compound file) that nothing writes into
+// again: it is handed over with gofastcore.OwnedBytes, so that an
+// extractor that holds its input in memory (go-fast-pdf) reads it in
+// place; a slice of the message, whose buffer goes back to its pool, is
+// never owned.
+func (r *reader) child(m *message, name, mime string, data []byte, attachment, owned bool) {
 	var src io.ReaderAt
 	size := int64(len(data))
-	if data != nil && !m.cut {
+	switch {
+	case data == nil || m.cut:
+	case owned:
+		src = gofastcore.OwnedBytes(data)
+	default:
 		src = bytes.NewReader(data)
 	}
 	if r.ctx.Err() != nil {
