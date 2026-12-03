@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.0 (2026-12-03)
+
+- **Pins go-fast-core v0.3.0 (schema 0.4), go-fast-html v0.11.0 and go-fast-rtf v0.7.0.** The library's own output changes only in `schema_version`. The command reads HTML and Markdown bodies and attachments with go-fast-html, whose code blocks now give their language as `Block.Language` (`"language"` on the block in JSON, where it was `Attrs["language"]`), and RTF ones with go-fast-rtf, which takes 26% less time on the corpus's RTF files.
+
 ## v0.6.0 (2026-12-02)
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
