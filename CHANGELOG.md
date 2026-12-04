@@ -3,6 +3,7 @@
 ## v0.10.3 (2026-12-04)
 
 - A `.msg` file whose compound file names a storage or stream with a C1 control character (U+0080 to U+009F) gives no place there, as one with any other control character did: the place broke go-fast-core's `Validate` (the same fault FuzzExtract found in go-fast-msbin). `TestPathControl`.
+- Pins go-fast-core v0.4.6: the check is go-fast-core's `PathOK`, the one every library uses, in place of the library's own.
 
 ## v0.10.2 (2026-12-04)
 
