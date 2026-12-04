@@ -70,7 +70,8 @@ func main() {
 				name := filepath.Base(files[i])
 				t0 := time.Now()
 				// One worker reads one document at a time (Workers: 1),
-				// as the commands do with -j above 1.
+				// as the umbrella command gofast sets with -j above 1;
+				// go-fast-email does not read it.
 				doc, err := extract(context.Background(), bytes.NewReader(b), int64(len(b)), &gofastcore.Options{Workers: 1, Name: name})
 				var text string
 				if err == nil {

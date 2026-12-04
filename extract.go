@@ -18,8 +18,11 @@ const (
 	// DefaultMaxInputBytes bounds the size of the file. A mailbox is read
 	// one message at a time, so the bound is high.
 	DefaultMaxInputBytes = 16 << 30
-	// DefaultMaxDecodedBytes bounds the bytes produced by decoding base64
-	// and quoted-printable, over all the messages and parts of a file and
+	// DefaultMaxDecodedBytes bounds the bytes of the MIME parts decoded (in
+	// any transfer encoding, 7bit and 8bit included), of the Outlook
+	// property streams read, of the bodies and attachments taken from a
+	// TNEF stream, of the RTF decompressed and of the encoded calendar and
+	// vCard values decoded, over all the messages and parts of a file and
 	// the documents embedded in it.
 	DefaultMaxDecodedBytes = 2 << 30
 )
@@ -27,7 +30,9 @@ const (
 // Defaults for the settings of Extractor.
 const (
 	// DefaultMaxMessageBytes bounds the bytes of one message held in
-	// memory at a time: an .eml file, or one message of a mailbox.
+	// memory at a time: an .eml file, one message of a mailbox, a TNEF
+	// file, a calendar or contact list, or one property of an Outlook
+	// message.
 	DefaultMaxMessageBytes = 256 << 20
 	// DefaultMaxHeaderBytes bounds the header section of a message or of
 	// a MIME part.
@@ -47,6 +52,13 @@ const (
 //	                      decode, or bytes not valid in the one declared;
 //	                      the message names the character set and the
 //	                      bytes appear as U+FFFD
+//	text.encoding_detected
+//	                      text that declares no character set and is not
+//	                      UTF-8 was read in the set recognised from its
+//	                      bytes, which the message names
+//	text.control_characters_removed
+//	                      control characters with no meaning as text were
+//	                      removed (info); the message gives the count
 //	input.repaired        a header section ended by a line that is not a
 //	                      header, a multipart body with no closing
 //	                      boundary or no boundary at all, base64 with
@@ -58,12 +70,23 @@ const (
 //	                      (severity error: the properties in them are
 //	                      missing), a part whose transfer encoding is not
 //	                      base64, quoted-printable, 7bit, 8bit or binary
-//	                      (read as it is; severity warning)
+//	                      (read as it is; severity warning); in a calendar
+//	                      or contact list, an END that matches no open
+//	                      component, a component with no END, lines that
+//	                      are not content lines, a quoted-printable value
+//	                      ended by a BEGIN or END line
 //	input.external_reference
 //	                      an Outlook attachment by reference names a file
-//	                      outside the message, or a message/external-body
-//	                      part names content elsewhere; nothing is fetched
-//	part.no_text          a message with no text at all (info)
+//	                      outside the message, a message/external-body
+//	                      part names content elsewhere, or a calendar's
+//	                      ATTACH or a card's PHOTO or LOGO is given by a
+//	                      URI; nothing is fetched
+//	input.unread_content  an Outlook calendar item, task, contact or
+//	                      contact list (in a .msg or a TNEF stream) whose
+//	                      details are in named properties, which are not
+//	                      read
+//	part.no_text          a message, calendar, contact list or text
+//	                      alternative with no text at all (info)
 const (
 	// WarnAlternatives: the message has alternative bodies
 	// (multipart/alternative). The blocks are the text/plain alternative;
@@ -80,8 +103,9 @@ const (
 // each, zero means the default and a negative value no limit.
 type Extractor struct {
 	// MaxMessageBytes bounds the bytes of one message held in memory: an
-	// .eml file, or one message of a mailbox. A longer message is read to
-	// that length, with a limit.exceeded warning on its part.
+	// .eml file, one message of a mailbox, a TNEF file, a calendar or
+	// contact list, or one property of an Outlook message. A longer one is
+	// read to that length, with a limit.exceeded warning on its part.
 	MaxMessageBytes int64
 	// MaxHeaderBytes bounds the header section of a message or MIME part.
 	MaxHeaderBytes int

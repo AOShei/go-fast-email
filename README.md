@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.48 s | 32 MB | 0.14 s | 100 MB |
 | 400 | 0.44 s | 42 MB | 0.09 s | 217 MB |
 
-**Status: v0.10.1 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** The changes are in
+**Status: v0.10.3 (2026-12-04), on go-fast-core v0.4.6 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -52,7 +52,7 @@ that begins with a header field is a message.
 
 **Extractors do not import each other.** Every attachment, every attached
 message, and every HTML or RTF body is handed to `Options.Child` through
-`opts.ExtractChild` (with the two exceptions below), and the result is
+`opts.ExtractChild` (with the exceptions below), and the result is
 appended to `Document.Children`. Without a `Child` function each is listed
 with its name and size and a `child.not_extracted` warning. The media
 type given to the dispatcher is the part's `Content-Type` value; for text
@@ -89,7 +89,7 @@ one that reads, as children:
 | `text/html` | go-fast-html, format `html` |
 | `application/xhtml+xml` | go-fast-html, format `xhtml` (a self-closing tag such as `<script/>` closes its element) |
 | `text/markdown` | go-fast-html, format `md` |
-| `text/plain` (alternatives and attachments) | go-fast-html, format `txt` |
+| `text/plain` (attachments) | go-fast-html, format `txt` |
 | `text/csv`, `text/tab-separated-values` | go-fast-html, format `csv` or `tsv`; the parameter `header=present` (RFC 4180) makes the first row a header row |
 | `application/x-ipynb+json` | go-fast-html, format `ipynb` (Jupyter notebooks) |
 | `application/epub+zip` | go-fast-html, format `epub` |
@@ -157,8 +157,9 @@ Markdown and text only; JSON always has everything.
 | `-furniture` | in Markdown and text, include running headers and footers |
 | `-stored[=kinds]` | in Markdown and text, include stored data (data the file keeps but shows nowhere): all of it (alone, `=true` or `=all`), or with =kinds only those kinds (`=markup_comment`, `=field_code,macro`; comma or `+`), wherever they are; `=false` or `=` turns it off, and a name that is not a kind is an error listing the kinds |
 | `-part-markers` | in Markdown and text, put a line before each part saying which part it is (here, each message) |
+| `-loc-markers` | in Markdown and text, put a line before each block that has a place giving its part and its place as the JSON's `loc` gives them (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text) |
 | `-exclude-display[=reasons]` | in Markdown and text, leave out what the file declares not displayed: all of it (alone, `=true` or `=all`), or only the reasons named (`=hidden`, `=no_ink`, `=hidden,no_ink`); `=false` or `=` turns it off, and any other value is an error |
-| `-children` (default true) | in Markdown and text, include embedded documents (attachments, members), each after a line naming it; -children=false leaves them out |
+| `-children` (default true) | in Markdown and text, include embedded documents (attachments, members), each after a line naming it; -children=false leaves them out; `-children=separate` writes each embedded document, in every format, as a document of its own after its parent, its `source.origin` saying where it stands (in JSON, one line per document) |
 
 This library itself produces no running headers, stored part or display
 reason; the flags matter for documents that carry them, such as an HTML
@@ -226,10 +227,17 @@ or under a storage whose name holds a control character, is not placed.
 - In a mailbox, where `>From ` quoting was undone, the offsets are those of
   the file, the quoting `>` left out.
 
-An Outlook message (`.msg`) and a TNEF stream have none: their streams are
-not bytes of the file in order. An HTML body, and every other part handed
-on, is a document of its own, whose offsets are into the part as given to
-it.
+A TNEF stream has none, and of an Outlook message only the plain body's
+blocks are placed (in its stream, above): the heading, the headers block
+and pictures have none, since their streams are not bytes of the file in
+order. An HTML body, and every other part handed on, is a document of its
+own, whose offsets are into the part as given to it. Each embedded
+document's `Source.Origin` gives the message's part and, where it is
+known, where the document stands in it: a MIME part's body as written
+(`Loc.Offset`/`Length`), an Outlook attachment's storage in the compound
+file (`Loc.Path`, as `__attach_version1.0_#00000000`). The block of a
+picture the message shows names its document in `Attrs["child"]`, its
+number among the document's children.
 
 For a single message (`.eml`, `.msg`), `Metadata` has the subject as
 `Title`, the From header as the one entry of `Authors`, the date as
@@ -537,7 +545,7 @@ severity is the highest of theirs.
 | `email.alternatives` (warning) | The message has alternative bodies |
 | `text.unmapped_glyphs` | A character set not decoded, bytes not valid in the one declared, or bytes outside ASCII in text that declares no set and whose set is not certain |
 | `text.encoding_detected` | Text that declares no character set (or US-ASCII) and is not UTF-8 was read in the set recognised from its bytes, which the message names; one warning per message, listing the sets when there are several |
-| `text.control_characters_removed` | Control characters with no meaning as text were removed from the message (info): from its body (text/plain, an Outlook body, stored text) and header values (subject, names and addresses as shown, image descriptions), after decoding. Tab and line ends are not counted; file names, message ids and the `From ` line of a mailbox are names, not text, and are not counted. The message gives the count. Terminal colour codes in build logs are the usual source: their ESC is removed |
+| `text.control_characters_removed` | Control characters with no meaning as text were removed from the message (info): from its body (text/plain, an Outlook body, stored text), the values of its header fields (every field, the Message-ID included; for an Outlook message, its subject, names and addresses, transport headers and message id) and image descriptions, after decoding. Tab and line ends are not counted; file names, the `From ` line of a mailbox and a TNEF stream's message id are not counted. The message gives the count. Terminal colour codes in build logs are the usual source: their ESC is removed |
 | `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; a part whose transfer encoding is not base64, quoted-printable, 7bit, 8bit or binary, read as it is (severity warning: its text may be wrong); an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
 | `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library (each format has one of the three kinds): `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
 | `input.unread_content` | An Outlook calendar item (an appointment or a meeting request, response or cancellation), task, contact or contact list, in an Outlook message or a TNEF stream, whose details are in named properties, which are not read: its time and place, its dates and status, its addresses and numbers, its members. One warning for the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library: "1 calendar item's time and place". The item is known by its message class (`IPM.Appointment`, `IPM.Schedule.Meeting.*`, `IPM.Task`, `IPM.TaskRequest.*`, `IPM.Contact`, `IPM.DistList`, and a recurring meeting's exception, `IPM.OLE.CLASS.{00061055-0000-0000-C000-000000000046}`); a message of another class, or one with no named properties, says nothing |
@@ -638,5 +646,6 @@ told apart.
   item, a task, a contact or a contact list are in named properties:
   that they are not read is said in `input.unread_content`.
 - Character sets other than those above (UTF-7, ...).
-- Byte offsets (`Loc.Offset`) for the blocks of an Outlook message or a
-  TNEF stream, whose streams are not bytes of the file in order.
+- Byte offsets (`Loc.Offset`) for the blocks of a TNEF stream, and for an
+  Outlook message's blocks other than its plain body's, whose streams are
+  not bytes of the file in order.
