@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.3 (2026-12-04)
+
+- A `.msg` file whose compound file names a storage or stream with a C1 control character (U+0080 to U+009F) gives no place there, as one with any other control character did: the place broke go-fast-core's `Validate` (the same fault FuzzExtract found in go-fast-msbin). `TestPathControl`.
+
 ## v0.10.2 (2026-12-04)
 
 - Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.10.1 over 250 dev files).

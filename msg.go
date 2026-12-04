@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
@@ -682,7 +683,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 	// body) is extracted all the same, and not named in the headers.
 	listed := !ap.bool(pidAttachmentHidden)
 	// Where it stands: its storage in the compound file.
-	if path := strings.Join(ap.prefix, "/"); ap.f != nil && strings.IndexFunc(path, func(c rune) bool { return c < 0x20 || c == 0x7F }) < 0 {
+	if path := strings.Join(ap.prefix, "/"); ap.f != nil && pathOK(path) {
 		m.origin, m.originSet = gofastcore.Location{Path: path}, true
 		defer func() { m.origin, m.originSet = gofastcore.Location{}, false }()
 	}
@@ -797,7 +798,7 @@ func (r *reader) placedBody(m *message, p *props, plain string, raw rawStr) bool
 		cstart, cend = kmap.Source, kmap.Source
 	}
 	path := strings.Join(append(append([]string(nil), p.prefix...), stream), "/")
-	if strings.IndexFunc(path, func(c rune) bool { return c < 0x20 || c == 0x7F }) >= 0 {
+	if !pathOK(path) {
 		// A name with a control character in it (Outlook writes none) is
 		// no path to give: the body is not placed.
 		return false
@@ -813,4 +814,12 @@ func (r *reader) placedBody(m *message, p *props, plain string, raw rawStr) bool
 		b.Loc.Path, b.Loc.Offset, b.Loc.Length = path, int64(start), int64(max(end, start)-start)
 	}
 	return true
+}
+
+// pathOK reports whether a path in the compound file can be given as a
+// place: text with no control character (C0, DEL or C1), as
+// go-fast-core's Validate requires of every string. A compound file's
+// names may hold any.
+func pathOK(path string) bool {
+	return path != "" && utf8.ValidString(path) && strings.IndexFunc(path, unicode.IsControl) < 0
 }
