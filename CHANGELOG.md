@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.1 (2026-12-04)
+
+- **Places in the Markdown and text output** (`-loc-markers`, go-fast-core v0.4.2; the source-traceability audit's fix 4): a line before each block that has a place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk of the rendered text keeps its citation. Off by default. Pins go-fast-core v0.4.2; output otherwise unchanged.
+
 ## v0.10.0 (2026-12-03)
 
 - **Every embedded document says where it stands in its message** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the message's part, and its place there: a MIME part's body as written in the file (`Loc.Offset`/`Length`), an Outlook attachment's storage in the compound file (`Loc.Path`, as `__attach_version1.0_#00000000`). Alternative bodies (an HTML or RTF body of an Outlook message) and a calendar's items give their part. **The block of a picture the message shows names its document** (`Attrs["child"]`, its number among the document's children). Over the shared corpus, every attachment of an `.eml` or `.mbox` has its bytes; output otherwise the same (dev and held-out, held-out run and counted only).
