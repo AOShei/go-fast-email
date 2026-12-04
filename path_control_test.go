@@ -22,7 +22,7 @@ func TestPathControl(t *testing.T) {
 		{"_\u009f", false},
 		{"_\xff", false},
 	} {
-		if got := pathOK(c.path); got != c.want {
+		if got := gofastcore.PathOK(c.path); got != c.want {
 			t.Errorf("%q: %v, want %v", c.path, got, c.want)
 		}
 		if c.want {
