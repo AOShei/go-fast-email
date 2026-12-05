@@ -58,5 +58,6 @@
 //
 // The package imports only go-fast-core and the standard library. The
 // command cmd/gofastemail adds go-fast-html and go-fast-rtf to read HTML,
-// plain text, Markdown and RTF bodies and attachments as children.
+// Markdown and RTF bodies, and attachments such as plain text, as
+// children.
 package gofastemail

@@ -17,8 +17,8 @@
 //
 // Embedded documents are extracted too: attached messages, calendars
 // (an invitation's text/calendar alternative) and contact lists by this
-// library; HTML, XHTML, Markdown and plain text bodies and attachments,
-// and CSV, TSV, Jupyter notebook, EPUB, JSON, YAML, saved web page
+// library; HTML, XHTML and Markdown bodies and attachments, and plain
+// text, CSV, TSV, Jupyter notebook, EPUB, JSON, YAML, saved web page
 // (MHTML) and subtitle (SubRip, WebVTT) attachments, by go-fast-html;
 // RTF ones by go-fast-rtf. Other attachments are listed only: the command
 // gofast of github.com/AOShei/go-fast reads mail with attachments of
@@ -71,7 +71,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		output     = flags.String("o", "", "write to this file instead of standard output")
 		parts      = flags.String("parts", "", "messages to read, by number: 3, or 2-5 (a mailbox's messages count from 1)")
 		password   = flags.String("password", "", "password passed to the extractor of encrypted attachments")
-		maxBytes   = flags.Int64("max-decoded-bytes", 0, "bytes decoded from base64 and quoted-printable in a file (0: the default, 2 GiB; -1: no limit)")
+		maxBytes   = flags.Int64("max-decoded-bytes", 0, "bytes of the parts decoded or read in a file and its embedded documents (0: the default, 2 GiB; -1: no limit)")
 		maxText    = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
 		maxMessage = flags.Int64("max-message-bytes", 0, "bytes of one message held in memory (0: the default, 256 MiB; -1: no limit)")
 		cs         = flags.String("charset", "", "the character set of text that declares none and is not UTF-8 (shift_jis, gbk, windows-1251), instead of the one recognised from its bytes; also for HTML, text and CSV attachments whose set go-fast-html cannot determine")
@@ -263,10 +263,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return status
 }
 
-// dispatcher returns the command's Options.Child: attached messages are
-// read by this library; HTML, Markdown, plain text, CSV, TSV, Jupyter
-// notebooks and EPUB by go-fast-html; RTF by go-fast-rtf; everything else
-// is listed. Core's depth limit applies
+// dispatcher returns the command's Options.Child: attached messages,
+// calendars and contact lists are read by this library; HTML, XHTML,
+// Markdown, plain text, CSV, TSV, Jupyter notebooks, EPUB, JSON, YAML,
+// saved web pages (MHTML) and subtitles by go-fast-html; RTF by
+// go-fast-rtf; everything else is listed. Core's depth limit applies
 // through ExtractChild.
 func dispatcher(extractor *gofastemail.Extractor) gofastcore.ChildFunc {
 	return func(ctx context.Context, name, mimeType string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
