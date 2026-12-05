@@ -7,13 +7,13 @@ document model,
 The library uses the standard library and go-fast-core only; its command
 also uses go-fast-html and go-fast-rtf.
 
-**Speed and memory.** Messages are small, so the heap stays small and Go's garbage collector runs often: with many workers its pauses, not the reading, take most of the time. Memory can be traded for speed with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the command and the library keep Go's default, 100. On 7,551 messages (56 MB), each read from its file as a pipeline does (wall time, peak memory; [`bench/`](bench/README.md), measured with v0.10.1 on 2026-12-04):
+**Speed and memory.** Messages are small, so the heap stays small and Go's garbage collector runs often: with many workers its pauses, not the reading, take most of the time. Memory can be traded for speed with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the command and the library keep Go's default, 100. On 7,551 messages (56 MB), each read from its file as a pipeline does (wall time, peak memory; [`bench/`](bench/README.md), measured with v0.10.3 on 2026-12-05):
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.53 s | 20 MB | 0.31 s | 42 MB |
-| 200 | 0.48 s | 32 MB | 0.14 s | 100 MB |
-| 400 | 0.44 s | 42 MB | 0.09 s | 217 MB |
+| 100 (default) | 0.51 s | 22 MB | 0.30 s | 37 MB |
+| 200 | 0.47 s | 31 MB | 0.13 s | 94 MB |
+| 400 | 0.43 s | 40 MB | 0.09 s | 219 MB |
 
 **Status: v0.10.4 (2026-12-05), on go-fast-core v0.4.7 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).

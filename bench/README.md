@@ -12,19 +12,19 @@ The input is 7,551 messages, 56 MB:
 - two months of eight Apache mailing lists, as their archives export them;
 - the SpamAssassin public corpus (2002 to 2005), which brings HTML bodies, attachments and old character sets.
 
-Every tool measured again on 2026-12-04, go-fast-email at v0.10.1 (go-fast-core v0.4.2).
+Every tool measured again on 2026-12-05, go-fast-email at v0.10.3 (go-fast-core v0.4.6).
 
-- **Speed with one worker.** go-fast-email reads every message in 0.53 s.
+- **Speed with one worker.** go-fast-email reads every message in 0.51 s.
   - The Rust `mail-parser` crate is faster (0.23 s).
-  - Kreuzberg takes 1.9 s (6.2 s and a message of 4.3 s in the run of 2026-11-23; its slowest message now takes 75 ms).
-  - The Python parsers are 9 to 30 times slower: mail-parser 4.9 s, `email` 5.9 s, eml-parser 15.6 s.
+  - Kreuzberg takes 1.8 s (6.2 s and a message of 4.3 s in the run of 2026-11-23; its slowest message now takes 76 ms).
+  - The Python parsers are 9 to 30 times slower: mail-parser 4.8 s, `email` 5.8 s, eml-parser 15.1 s.
 - **Speed with 24 workers.**
-  - go-fast-email takes 0.31 s at Go's default `GOGC`, level with Kreuzberg (0.33 s) and ahead of Python mail-parser (0.45 s).
+  - go-fast-email takes 0.29 s at Go's default `GOGC`, ahead of Kreuzberg (0.34 s) and Python mail-parser (0.46 s).
   - The Rust crate takes 0.06 s.
   - Messages are small, so the heap stays a few MB and Go's garbage collector runs often. With 24 workers its pauses, not the reading, take most of the time.
-  - With `GOGC=200` the batch takes 0.14 s with 100 MB at peak, instead of 42 MB. The table is below and in the library's README.
+  - With `GOGC=200` the batch takes 0.13 s with 94 MB at peak, instead of 37 MB. The table is below and in the library's README.
   - The library keeps Go's default: trading memory for speed is the caller's choice.
-- **Memory.** go-fast-email peaks at 20 MB with one worker and 39 MB with 24. Over 24 workers the other tools use 0.6 to 1.5 GB, but for the Rust crate (15 MB).
+- **Memory.** go-fast-email peaks at 23 MB with one worker and 41 MB with 24. Over 24 workers the other tools use 0.7 to 1.6 GB, but for the Rust crate (15 MB).
 - **Accuracy.** The test set is the 6,411 messages whose preferred body is plain text that Python's `email` decodes without error.
   - The score is the share of that body's words in a tool's text. Precision says little here, since the tools add headers.
   - go-fast-email, `email` and eml-parser score 1.0000, Python mail-parser 0.9998, the Rust crate 0.9974 and Kreuzberg 0.9892.
@@ -35,14 +35,15 @@ Every tool measured again on 2026-12-04, go-fast-email at v0.10.1 (go-fast-core 
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.53 s | 20 MB | 0.31 s | 42 MB |
-| 200 | 0.48 s | 32 MB | 0.14 s | 100 MB |
-| 400 | 0.44 s | 42 MB | 0.09 s | 217 MB |
+| 100 (default) | 0.51 s | 22 MB | 0.30 s | 37 MB |
+| 200 | 0.47 s | 31 MB | 0.13 s | 94 MB |
+| 400 | 0.43 s | 40 MB | 0.09 s | 219 MB |
 
 ## History
 
 - v0.2.1 (2026-11-24): 0.46 s with one worker, 0.28 s with 24.
 - v0.10.1 (2026-12-04): 0.53 s and 0.31 s, the same accuracy. Timed on one processor core in turns, with the same harness built against each release: v0.4.3 0.384 s, v0.6.0 0.368 s, v0.7.0 0.367 s, v0.8.0 0.411 s, then 0.414 to 0.417 s to v0.10.1. The step is v0.8.0, which gives every block its bytes in the message (`Loc.Offset`/`Length`, through decoded quoted-printable and base64): about 12% more work, and nothing since.
+- v0.10.3 (2026-12-05): 0.51 s and 0.29 s, the same accuracy.
 
 ## How it is measured
 

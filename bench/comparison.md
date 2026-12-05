@@ -16,23 +16,23 @@ Each tool reads every file in one long-lived process, the way a pipeline does, w
 
 | Tool | Wall | Against go-fast-email | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| mail-parser (Rust crate) | 0.23 s | 0.44 times | 0.2 s | 7 MB | 0 | 0.01 ms | 0.06 ms | 0.13 ms | 2 ms |
-| **go-fast-email** | 0.53 s |  | 0.7 s | 20 MB | 0 | 0.03 ms | 0.16 ms | 0.42 ms | 8 ms |
-| Kreuzberg (Rust core, Python) | 1.87 s | 3.54 times | 1.8 s | 151 MB | 0 | 0.08 ms | 0.55 ms | 1.83 ms | 75 ms |
-| mail-parser (Python) | 4.89 s | 9.27 times | 4.8 s | 35 MB | 0 | 0.57 ms | 1.02 ms | 1.47 ms | 13 ms |
-| Python `email` (stdlib) | 5.94 s | 11.26 times | 5.9 s | 45 MB | 25 | 0.50 ms | 1.03 ms | 1.79 ms | 1150 ms |
-| eml-parser (Python) | 15.62 s | 29.62 times | 15.5 s | 96 MB | 0 | 1.35 ms | 5.51 ms | 10.40 ms | 95 ms |
+| mail-parser (Rust crate) | 0.23 s | 0.45 times | 0.2 s | 7 MB | 0 | 0.01 ms | 0.06 ms | 0.13 ms | 2 ms |
+| **go-fast-email** | 0.51 s |  | 0.7 s | 23 MB | 0 | 0.03 ms | 0.16 ms | 0.41 ms | 9 ms |
+| Kreuzberg (Rust core, Python) | 1.84 s | 3.61 times | 1.8 s | 156 MB | 0 | 0.08 ms | 0.54 ms | 1.76 ms | 76 ms |
+| mail-parser (Python) | 4.81 s | 9.43 times | 4.8 s | 39 MB | 0 | 0.57 ms | 1.01 ms | 1.46 ms | 13 ms |
+| Python `email` (stdlib) | 5.83 s | 11.43 times | 5.8 s | 46 MB | 25 | 0.50 ms | 1.01 ms | 1.79 ms | 1116 ms |
+| eml-parser (Python) | 15.13 s | 29.67 times | 15.1 s | 100 MB | 0 | 1.32 ms | 5.26 ms | 10.11 ms | 94 ms |
 
 ### 24 workers
 
 | Tool | Wall | Against go-fast-email | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| mail-parser (Rust crate) | 0.06 s | 0.19 times | 0.8 s | 15 MB | 0 | 0.02 ms | 0.10 ms | 0.21 ms | 2 ms |
-| **go-fast-email** | 0.31 s |  | 2.2 s | 39 MB | 0 | 0.31 ms | 3.03 ms | 4.86 ms | 21 ms |
-| Kreuzberg (Rust core, Python) | 0.33 s | 1.05 times | 4.2 s | 1,431 MB | 0 | 0.14 ms | 1.13 ms | 4.88 ms | 139 ms |
-| mail-parser (Python) | 0.45 s | 1.44 times | 8.5 s | 660 MB | 0 | 0.91 ms | 1.68 ms | 2.76 ms | 24 ms |
-| eml-parser (Python) | 1.46 s | 4.64 times | 30.6 s | 1,519 MB | 0 | 2.39 ms | 11.11 ms | 23.86 ms | 175 ms |
-| Python `email` (stdlib) | 1.62 s | 5.14 times | 10.2 s | 632 MB | 25 | 0.92 ms | 2.08 ms | 4.90 ms | 1148 ms |
+| mail-parser (Rust crate) | 0.06 s | 0.22 times | 0.9 s | 15 MB | 0 | 0.02 ms | 0.10 ms | 0.21 ms | 4 ms |
+| **go-fast-email** | 0.29 s |  | 2.0 s | 41 MB | 0 | 0.26 ms | 2.88 ms | 5.00 ms | 23 ms |
+| Kreuzberg (Rust core, Python) | 0.34 s | 1.17 times | 4.3 s | 1,536 MB | 0 | 0.14 ms | 1.10 ms | 4.60 ms | 135 ms |
+| mail-parser (Python) | 0.46 s | 1.57 times | 8.6 s | 755 MB | 0 | 0.91 ms | 1.66 ms | 2.69 ms | 24 ms |
+| eml-parser (Python) | 1.51 s | 5.14 times | 30.7 s | 1,609 MB | 0 | 2.38 ms | 11.12 ms | 23.23 ms | 169 ms |
+| Python `email` (stdlib) | 1.55 s | 5.29 times | 10.2 s | 677 MB | 25 | 0.91 ms | 2.01 ms | 4.79 ms | 1151 ms |
 
 ### go-fast-email and `GOGC`
 
@@ -40,9 +40,9 @@ Go's garbage collector can be given more memory for less work with `GOGC` in the
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.53 s | 20 MB | 0.31 s | 42 MB |
-| 200 | 0.48 s | 32 MB | 0.14 s | 100 MB |
-| 400 | 0.44 s | 42 MB | 0.09 s | 217 MB |
+| 100 (default) | 0.51 s | 22 MB | 0.30 s | 37 MB |
+| 200 | 0.47 s | 31 MB | 0.13 s | 94 MB |
+| 400 | 0.43 s | 40 MB | 0.09 s | 219 MB |
 
 ### Accuracy
 
