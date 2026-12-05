@@ -2,7 +2,9 @@
 
 ## v0.10.4 (2026-12-05)
 
-- **A multipart/related message's `start` parameter is read past the 64th parameter** (go-fast-core v0.4.7, whose `rfc822.Used` now lists it): the root is the part it names, where before such a `start` was dropped and the first part was taken as the root, so pictures the root does not show could be taken as shown. `TestRelatedPictures`. Pins go-fast-core v0.4.7.
+- **A multipart/related message's `start` parameter is read past the 64th parameter** (go-fast-core v0.4.7, whose `rfc822.Used` now lists it): the root is the part it names, where before such a `start` was dropped and the first part was taken as the root, so pictures the root does not show could be taken as shown. `TestRelatedPictures`.
+- **A header of encoded words that never end is read faster** (go-fast-core v0.4.8: the search for a word's end stops at the first space): `TestUnendedEncodedWords`, 120,000 such words, takes 0.03 s in the 32-bit build where it took 0.48 s (and 1.05 s, past its 1 s bound, on a slow CI runner); output unchanged.
+- Pins go-fast-core v0.4.8.
 
 ## v0.10.3 (2026-12-04)
 
