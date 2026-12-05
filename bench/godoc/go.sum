@@ -1,4 +1,4 @@
-github.com/AOShei/go-fast-core v0.4.2 h1:FRa+VOg0M1fOGDiBOiNF0wOKkWKZpHV4x6wEDR/J+T4=
-github.com/AOShei/go-fast-core v0.4.2/go.mod h1:Rw95D4DhLU7BIiaCP4LBgA5B2Uo6OK1ptEKDIb1P8wY=
-github.com/AOShei/go-fast-email v0.10.1 h1:LA1C2seB4eK5WbtDsdp2/syjqSZKx/qTu91M2suCXow=
-github.com/AOShei/go-fast-email v0.10.1/go.mod h1:ArdrdDLei2LRoO+eN566g0USRV3K8I8X9OGylsglurA=
+github.com/AOShei/go-fast-core v0.4.6 h1:7bitqgpBwmBz3mLE+RGMq3qDSRnoQq1FQPNKKw66h04=
+github.com/AOShei/go-fast-core v0.4.6/go.mod h1:Rw95D4DhLU7BIiaCP4LBgA5B2Uo6OK1ptEKDIb1P8wY=
+github.com/AOShei/go-fast-email v0.10.3 h1:H/m2QmkpmZllzsny8mtPArJ8u9FpZrSxvyB1CVleBwM=
+github.com/AOShei/go-fast-email v0.10.3/go.mod h1:xkPl30JNskOKN0JLDzXm5N6NwUAqVsGtjd2n/f/fx1U=
