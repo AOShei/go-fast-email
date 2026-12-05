@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.48 s | 32 MB | 0.14 s | 100 MB |
 | 400 | 0.44 s | 42 MB | 0.09 s | 217 MB |
 
-**Status: v0.10.3 (2026-12-04), on go-fast-core v0.4.6 (schema 0.4).** The changes are in
+**Status: v0.10.4 (2026-12-05), on go-fast-core v0.4.7 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -608,9 +608,9 @@ count, where it cuts:
 Bounds on data used only inside the library, which lose nothing that
 would be in the output and need no warning:
 
-- Parameters of a header: past the 64th only `boundary`, `charset`,
-  `name`, `filename`, `format`, `delsp`, `access-type`, `url` and `site`
-  are read (to the end of the header); the others are not used.
+- Parameters of a header: past the 64th only `boundary`, `start`,
+  `charset`, `name`, `filename`, `format`, `delsp`, `access-type`, `url`
+  and `site` are read (to the end of the header); the others are not used.
 - Quote depth: 64. Deeper quoting is a quote of depth 64 with the `>`
   marks beyond it kept in its text.
 - Telling a message from other input: the first 64 KiB are looked at for
