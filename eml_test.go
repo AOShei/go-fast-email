@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	pngenc "image/png"
 	"strings"
@@ -443,6 +444,23 @@ func TestRelatedPictures(t *testing.T) {
 	doc = extract(t, msg, &gofastcore.Options{Child: dispatcher(new([]seen))})
 	if h := doc.Parts[0].Blocks[0].Text; !strings.HasSuffix(h, "\nAttachments: logo.gif") {
 		t.Errorf("a picture before its root is named: %q", h)
+	}
+	// start written after 64 other parameters is still read (go-fast-core
+	// v0.4.7, rfc822.Used). The first part's HTML shows the picture; the
+	// root start names does not, so the picture is named as an attachment
+	// only when start is read.
+	var many strings.Builder
+	for i := range 64 {
+		fmt.Fprintf(&many, "; x%d=y", i)
+	}
+	msg = "From: a@example.com\nContent-Type: multipart/related; boundary=r" + many.String() + "; start=\"<root@x>\"\n\n" +
+		"--r\nContent-Type: text/html\n\n<img src=\"cid:logo1@x\">\n" +
+		"--r\nContent-Type: image/gif; name=logo.gif\nContent-ID: <logo1@x>\n\nGIF89a-one\n" +
+		"--r\nContent-Type: text/html\nContent-ID: <root@x>\n\n<p>The root.</p>\n" +
+		"--r--\n"
+	doc = extract(t, msg, &gofastcore.Options{Child: dispatcher(new([]seen))})
+	if h := doc.Parts[0].Blocks[0].Text; !strings.HasSuffix(h, "\nAttachments: logo.gif") {
+		t.Errorf("start past 64 parameters: the root is not the part it names: %q", h)
 	}
 	// In a mailbox, one Content-ID given to other bytes in a later
 	// message: equal IDs mean equal bytes, so the later is named by its

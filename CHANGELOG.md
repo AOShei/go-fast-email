@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.4 (2026-12-05)
+
+- **A multipart/related message's `start` parameter is read past the 64th parameter** (go-fast-core v0.4.7, whose `rfc822.Used` now lists it): the root is the part it names, where before such a `start` was dropped and the first part was taken as the root, so pictures the root does not show could be taken as shown. `TestRelatedPictures`. Pins go-fast-core v0.4.7.
+
 ## v0.10.3 (2026-12-04)
 
 - A `.msg` file whose compound file names a storage or stream with a C1 control character (U+0080 to U+009F) gives no place there, as one with any other control character did: the place broke go-fast-core's `Validate` (the same fault FuzzExtract found in go-fast-msbin). `TestPathControl`.
