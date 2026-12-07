@@ -1,0 +1,10 @@
+# Fuzz targets the nightly workflow runs, one per line:
+#   <package> <target> [build tags]
+# Each runs for 20 minutes a night, going on from what earlier nights
+# found (.github/workflows/nightly.yml). A fuzz target in the code that
+# is not listed here is warned of there.
+. FuzzExtract
+./internal/rtfcp FuzzDecompress
+./internal/tnef FuzzParse
+./internal/vobj FuzzVobj
+. FuzzPlaces
