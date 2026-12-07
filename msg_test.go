@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,54 @@ func TestMsgDamagedShortStreams(t *testing.T) {
 	checkDoc(t, doc)
 	if !hasWarning(doc, gofastcore.WarnInputRepaired) || len(doc.Parts) != 1 {
 		t.Fatalf("warnings %+v", doc.Warnings)
+	}
+}
+
+// A property stream the compound file cannot give in full is reported
+// with input.repaired, naming the stream as the file does: one that
+// states more bytes than the file has is missing, and one whose last
+// sector the file lacks is read as far as it goes.
+func TestMsgDamagedStream(t *testing.T) {
+	body := strings.Repeat("Paragraph of the body.\r\n", 400) // a long stream, the file's last
+	build := func() []byte {
+		return msgtest.Build(msgtest.Msg{Props: []msgtest.Prop{{ID: 0x0037, Value: "Damaged"}, {ID: 0x1000, Value: body}}})
+	}
+	read := func(data []byte) (*gofastcore.Document, string) {
+		t.Helper()
+		doc, err := gofastemail.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkDoc(t, doc)
+		var text strings.Builder
+		for _, b := range doc.Parts[0].Blocks {
+			text.WriteString(b.Text)
+		}
+		return doc, text.String()
+	}
+	warned := func(doc *gofastcore.Document, want string) bool {
+		for _, w := range doc.Parts[0].Warnings {
+			if w.Code == gofastcore.WarnInputRepaired && strings.Contains(w.Message, want) {
+				return true
+			}
+		}
+		return false
+	}
+	if doc, text := read(build()); strings.Count(text, "Paragraph") != 400 || warned(doc, "cannot be read") {
+		t.Fatalf("whole file: %d bytes of text, warnings %+v", len(text), doc.Parts[0].Warnings)
+	}
+
+	data := build()
+	declareSize(data, 0xFFFFFE00, "__substg1.0_1000001F")
+	doc, text := read(data)
+	if strings.Contains(text, "Paragraph") || !warned(doc, "(__substg1.0_1000001F: cfb: damaged compound file: a stream of 4294966784 bytes") {
+		t.Errorf("stated size: %d bytes of text, warnings %+v", len(text), doc.Parts[0].Warnings)
+	}
+
+	data = build()
+	doc, text = read(data[:len(data)-300])
+	if n := strings.Count(text, "Paragraph"); n == 0 || n >= 400 || !warned(doc, "(__substg1.0_1000001F: cfb: damaged compound file: a sector lies beyond the end of the file)") {
+		t.Errorf("file cut short: %d bytes of text, warnings %+v", len(text), doc.Parts[0].Warnings)
 	}
 }
 

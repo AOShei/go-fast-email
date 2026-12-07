@@ -18,6 +18,7 @@ import (
 	"github.com/AOShei/go-fast-email/internal/clean"
 	"github.com/AOShei/go-fast-email/internal/rtfcp"
 	"github.com/AOShei/go-fast-email/internal/textbody"
+	"github.com/AOShei/go-fast-email/internal/tnef"
 )
 
 // An Outlook message ([MS-OXMSG]) is a compound file. The message's
@@ -128,8 +129,9 @@ type props struct {
 func (r *reader) readProps(m *message, f *cfb.File, prefix []string, headerSize int) *props {
 	m.props++
 	p := &props{f: f, prefix: prefix, fixed: map[uint32]uint64{}, limit: r.e.maxMessage(), m: m, r: r, serial: m.props}
-	s, err := f.Open(p.path("__properties_version1.0")...)
-	if err != nil {
+	const name = "__properties_version1.0"
+	s, ok := p.open(name)
+	if !ok {
 		return p
 	}
 	window := int64(headerSize) + 16*maxFixedEntries
@@ -143,7 +145,10 @@ func (r *reader) readProps(m *message, f *cfb.File, prefix []string, headerSize 
 		})
 	}
 	buf := make([]byte, n)
-	got, _ := s.ReadAt(buf, 0)
+	got, err := s.ReadAt(buf, 0)
+	if errors.Is(err, cfb.ErrDamaged) {
+		p.damaged(name, err)
+	}
 	buf = buf[:got]
 	le := binary.LittleEndian
 	for at := headerSize; at+16 <= len(buf); at += 16 {
@@ -187,8 +192,9 @@ func (p *props) read(id, typ uint16) ([]byte, bool) {
 		}
 		return v, ok
 	}
-	s, err := p.f.Open(p.path(substg(id, typ))...)
-	if err != nil {
+	name := substg(id, typ)
+	s, ok := p.open(name)
+	if !ok {
 		return nil, false
 	}
 	n := s.Size()
@@ -200,8 +206,96 @@ func (p *props) read(id, typ uint16) ([]byte, bool) {
 		return nil, false
 	}
 	buf := make([]byte, n)
-	got, _ := s.ReadAt(buf, 0)
+	got, err := s.ReadAt(buf, 0)
+	if errors.Is(err, cfb.ErrDamaged) {
+		p.damaged(name, err)
+	}
 	return buf[:got], true
+}
+
+// size returns the length read of a variable-length property, to at most
+// the message limit, as read does, without reading it: what is only
+// listed is not read.
+func (p *props) size(id, typ uint16) (int64, bool) {
+	var n int64
+	if p.f == nil {
+		v, ok := p.values[uint32(id)<<16|uint32(typ)]
+		if !ok {
+			return 0, false
+		}
+		n = int64(len(v))
+	} else {
+		s, ok := p.open(substg(id, typ))
+		if !ok {
+			return 0, false
+		}
+		n = s.Size()
+	}
+	if n > p.limit {
+		p.long(id, typ, n)
+		n = p.limit
+	}
+	return n, true
+}
+
+// tnefHead reports whether a variable-length property begins with the
+// TNEF signature, reading its first four bytes only.
+func (p *props) tnefHead(id, typ uint16) bool {
+	var head [4]byte
+	if p.f == nil {
+		v := p.values[uint32(id)<<16|uint32(typ)]
+		return copy(head[:], v) == 4 && binary.LittleEndian.Uint32(head[:]) == tnef.Signature
+	}
+	s, err := p.f.Open(p.path(substg(id, typ))...)
+	if err != nil {
+		return false
+	}
+	got, _ := s.ReadAt(head[:], 0)
+	return got == 4 && binary.LittleEndian.Uint32(head[:]) == tnef.Signature
+}
+
+// childRead reports whether ExtractChild would hand an attachment to an
+// extractor: there is one (a TNEF stream is read by this library), and
+// the depth limit is not reached. Where it would not, the attachment is
+// only listed, and its data is not needed.
+func (r *reader) childRead(tnef bool) bool {
+	if !tnef && r.opts.Child == nil {
+		return false
+	}
+	return int64(r.opts.Depth) < gofastcore.ResolveLimit(int64(r.opts.Limits.MaxDepth), gofastcore.DefaultMaxDepth)
+}
+
+// open opens the stream of the given name in the object's storage. A
+// stream the compound file cannot give (it states more bytes than the
+// file has, or its sectors lead off the file) is reported (damaged), and
+// its property is missing.
+func (p *props) open(name string) (*cfb.Stream, bool) {
+	s, err := p.f.Open(p.path(name)...)
+	if err != nil {
+		if errors.Is(err, cfb.ErrDamaged) {
+			p.damaged(name, err)
+		}
+		return nil, false
+	}
+	return s, true
+}
+
+// damaged warns, once per part, of the property streams that cannot be
+// read in full: what cannot be read is missing. The stream is named by
+// its path as the file names it.
+func (p *props) damaged(name string, err error) {
+	for _, n := range p.f.List(p.prefix...) {
+		if strings.EqualFold(n, name) {
+			name = n
+			break
+		}
+	}
+	path := clean.Line(strings.Join(p.path(name), "/"))
+	p.m.warnEach(gofastcore.SeverityError, gofastcore.WarnInputRepaired, "damaged property", path, path,
+		fmt.Sprintf("a property's stream cannot be read in full (%s: %s); what cannot be read is missing", path, clean.Line(err.Error())), true,
+		func(count, list string) string {
+			return fmt.Sprintf("%s property streams cannot be read in full, the compound file being damaged; what cannot be read is missing (%s)", count, list)
+		})
 }
 
 // long warns, once per part, of the properties longer than the message
@@ -699,6 +793,21 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		m.warnRef("attachment path", full, path, "an attachment's path: "+path, "attachments' paths")
 		r.child(m, file, mime, nil, listed, false)
 	default:
+		tnefLike := isTNEF(mime) || strings.EqualFold(file, "winmail.dat")
+		// A picture shown in the body is a block, made of its data,
+		// whether or not its embedded document is read.
+		picture := !tnefLike && !listed && strings.HasPrefix(mime, "image/") && r.opts.Images != gofastcore.ImagesNone
+		if m.cut || !picture && !r.childRead(tnefLike) {
+			// The attachment is listed, not read: the text is cut, or
+			// no child extractor or the depth limit would only list it.
+			// Its data is not read either; its size is listed.
+			n, _ := ap.size(pidAttachData, ptBinary)
+			if tnefLike && !m.cut && ap.tnefHead(pidAttachData, ptBinary) {
+				mime = "application/ms-tnef" // as tnefChild names it
+			}
+			r.hand(m, file, mime, nil, n, listed)
+			return
+		}
 		data, ok := ap.read(pidAttachData, ptBinary)
 		if !ok {
 			r.child(m, file, mime, nil, listed, false)
@@ -709,7 +818,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		} else if data == nil {
 			data = []byte{}
 		}
-		if isTNEF(mime) || strings.EqualFold(file, "winmail.dat") {
+		if tnefLike {
 			r.tnefChild(m, file, mime, data, listed, ap.f != nil || r.owned)
 			return
 		}

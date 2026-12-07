@@ -2,9 +2,11 @@ package gofastemail
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"sync"
 
+	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/rfc822"
 )
 
@@ -16,7 +18,36 @@ import (
 //
 // Nothing in a Document may refer to this memory. Text is made into
 // strings, which copy; the bytes of an image are copied (see image); an
-// embedded document's extractor is handed a reader, which copies.
+// embedded document's extractor is handed a reader, which copies, but for
+// this library reading an embedded message (view).
+
+// A view is the reader child hands an embedded document that is a slice
+// of a message's bytes, as bytes.NewReader would. Only this library knows
+// it: when the embedded document is a message read by this library (eml),
+// its bytes are read in place, where a copy would hold the message once
+// for every level it is embedded in. That is safe as the bytes outlive the
+// reading: they are the embedding message's, which is read until its
+// embedded documents are, and nothing in a Document refers to them.
+type view struct {
+	bytes.Reader
+	b []byte
+}
+
+func newView(b []byte) *view {
+	v := &view{b: b}
+	v.Reset(b)
+	return v
+}
+
+// inPlace returns the bytes behind src when it is a view or a reader of
+// gofastcore.OwnedBytes and holds size bytes. They are read, never
+// written into, and never given back to a pool.
+func inPlace(src io.ReaderAt, size int64) ([]byte, bool) {
+	if v, ok := src.(*view); ok && int64(len(v.b)) == size {
+		return v.b, true
+	}
+	return gofastcore.BytesOf(src, size)
+}
 
 // Message buffers come in classes of powers of two from 256 bytes to
 // 8 MiB; a larger message has a buffer of its own. The classes start

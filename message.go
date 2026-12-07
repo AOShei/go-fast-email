@@ -586,10 +586,17 @@ func (r *reader) eml(src io.ReaderAt, size int64) (*gofastcore.Document, error) 
 	}
 	limit := r.e.maxMessage()
 	n := min(size, limit)
-	raw := getBuffer(n)
-	defer putBuffer(raw)
-	if got, err := src.ReadAt(raw, 0); int64(got) < n {
-		return nil, fmt.Errorf("gofastemail: reading: %v: %w", err, gofastcore.ErrMalformed)
+	raw, ok := inPlace(src, size)
+	if ok {
+		// A message embedded in another one this library reads: its
+		// bytes are read where they are, not copied once a level.
+		raw = raw[:n]
+	} else {
+		raw = getBuffer(n)
+		defer putBuffer(raw)
+		if got, err := src.ReadAt(raw, 0); int64(got) < n {
+			return nil, fmt.Errorf("gofastemail: reading: %v: %w", err, gofastcore.ErrMalformed)
+		}
 	}
 	trimmed := bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF"))
 	bom := int64(len(raw) - len(trimmed))
@@ -1527,14 +1534,19 @@ func (r *reader) decode(m *message, cte string, body []byte) ([]byte, bool) {
 // never owned.
 func (r *reader) child(m *message, name, mime string, data []byte, attachment, owned bool) {
 	var src io.ReaderAt
-	size := int64(len(data))
 	switch {
 	case data == nil || m.cut:
 	case owned:
 		src = gofastcore.OwnedBytes(data)
 	default:
-		src = bytes.NewReader(data)
+		src = newView(data)
 	}
+	r.hand(m, name, mime, src, int64(len(data)), attachment)
+}
+
+// hand hands an embedded document of size bytes to ExtractChild, src nil
+// listing it without content, and adds it to the message (see child).
+func (r *reader) hand(m *message, name, mime string, src io.ReaderAt, size int64, attachment bool) {
 	if r.ctx.Err() != nil {
 		return
 	}
