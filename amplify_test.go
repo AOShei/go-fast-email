@@ -60,6 +60,15 @@ func TestAmplification(t *testing.T) {
 		}})
 	}
 	const want = limittest.Ratio * limittest.High
+	// The attachments of an Outlook message are read only for a child
+	// extractor that reads them (with none, they are listed with their
+	// sizes): where they carry what the input stands for, the case has
+	// one, which takes what it is handed and reads none of it.
+	reading := func(l gofastcore.Limits) *gofastcore.Options {
+		return &gofastcore.Options{Limits: l, Child: func(context.Context, string, string, io.ReaderAt, int64, *gofastcore.Options) (*gofastcore.Document, error) {
+			return nil, gofastcore.ErrUnsupported
+		}}
+	}
 
 	// Compressed RTF of 1 MiB that decompresses to 8 MiB, the body of
 	// 201 attached messages: each message's PR_RTF_COMPRESSED is the one
@@ -105,7 +114,7 @@ func TestAmplification(t *testing.T) {
 		data, streams := sharedMsg(t, text, 9, 25, 25, false)
 		stands := int64(streams) * int64(2*len(text))
 		for _, which := range []string{"decoded", "text"} {
-			add("nested messages sharing one stream", stands, which, data, nil, nil)
+			add("nested messages sharing one stream", stands, which, data, reading, nil)
 		}
 	}
 
@@ -116,7 +125,7 @@ func TestAmplification(t *testing.T) {
 	{
 		text := amplifyText(128 << 10)
 		data, streams := sharedMsg(t, text, 9, 1, 720, true)
-		add("nested messages read deepest first", int64(streams)*int64(2*len(text)), "decoded", data, nil, nil)
+		add("nested messages read deepest first", int64(streams)*int64(2*len(text)), "decoded", data, reading, nil)
 	}
 
 	// A message (.eml) whose second part is a message, eight deep, past
@@ -190,7 +199,7 @@ func TestAmplification(t *testing.T) {
 		size := int64(len(data) - 512)
 		n := loopAt(t, data, "__substg1.0_6789001F", size, "__substg1.0_1000001F", "__substg1.0_3001001F", "__substg1.0_37010102")
 		for _, which := range []string{"decoded", "text"} {
-			add("streams looping on one sector", int64(n)*size, which, data, nil, nil)
+			add("streams looping on one sector", int64(n)*size, which, data, reading, nil)
 		}
 	}
 

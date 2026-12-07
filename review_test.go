@@ -286,3 +286,78 @@ func TestEmbeddedMessageReadInPlace(t *testing.T) {
 		t.Errorf("innermost message: title %q", inner.Metadata.Title)
 	}
 }
+
+// An attachment that ExtractChild would only list, as there is no child
+// extractor or the depth limit is reached, is not read either: 200
+// attachments that are one stream of 1 MiB are listed with that size, and
+// allocate little. A picture shown in the body is read all the same (its
+// block is made of its bytes), and a TNEF stream at the depth limit is
+// told by its first bytes, as when it is read.
+func TestMsgAttachmentsOnlyListed(t *testing.T) {
+	m := msgtest.Msg{Props: []msgtest.Prop{{ID: 0x0037, Value: "Listed"}, {ID: 0x1000, Value: "Body."}, {ID: 0x6789, Value: make([]byte, 1<<20)}}}
+	for range 200 {
+		m.Attachments = append(m.Attachments, msgtest.Attachment{Props: []msgtest.Prop{
+			{ID: 0x3705, Value: int32(1)}, {ID: 0x3707, Value: "a.bin"}, {ID: 0x3701, Value: []byte{0}}}})
+	}
+	data := msgtest.Build(m)
+	if n := pointAt(t, data, "__substg1.0_37010102", "__substg1.0_67890102"); n != 200 {
+		t.Fatalf("%d entries patched", n)
+	}
+	small := msgtest.Build(msgtest.Msg{Props: []msgtest.Prop{{ID: 0x0037, Value: "Small"}, {ID: 0x1000, Value: "Body."}}, Attachments: []msgtest.Attachment{
+		{Props: []msgtest.Prop{{ID: 0x3705, Value: int32(1)}, {ID: 0x3707, Value: "logo.png"}, {ID: 0x370E, Value: "image/png"}, {ID: 0x7FFE, Value: true}, {ID: 0x3701, Value: []byte("\x89PNG")}}},
+		{Props: []msgtest.Prop{{ID: 0x3705, Value: int32(1)}, {ID: 0x3707, Value: "winmail.dat"}, {ID: 0x3701, Value: winmailDat()}}},
+	}})
+	called := 0
+	child := func(context.Context, string, string, io.ReaderAt, int64, *gofastcore.Options) (*gofastcore.Document, error) {
+		called++
+		return nil, gofastcore.ErrUnsupported
+	}
+	for _, tc := range []struct {
+		name string
+		opts *gofastcore.Options
+		tnef string // the media type the TNEF stream is listed with
+	}{
+		{"no child extractor", nil, ""},
+		{"depth limit", &gofastcore.Options{Depth: gofastcore.DefaultMaxDepth, Child: child}, "application/ms-tnef"},
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		doc, err := gofastemail.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), tc.opts)
+		runtime.ReadMemStats(&after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkDoc(t, doc)
+		if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
+			t.Errorf("%s: %d MiB allocated for a file of %d KiB", tc.name, got>>20, len(data)>>10)
+		}
+		if called != 0 || len(doc.Children) != 200 {
+			t.Fatalf("%s: child extractor called %d times, %d children", tc.name, called, len(doc.Children))
+		}
+		for _, c := range doc.Children {
+			if c.Source.Size != 1<<20 || len(c.Parts) != 0 {
+				t.Fatalf("%s: child listed with size %d and %d parts", tc.name, c.Source.Size, len(c.Parts))
+			}
+		}
+		doc, err = gofastemail.Extract(context.Background(), bytes.NewReader(small), int64(len(small)), tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkDoc(t, doc)
+		found := false
+		for _, b := range doc.Parts[0].Blocks {
+			if b.Kind == gofastcore.KindImage && b.Image != nil && strings.HasPrefix(b.Image.ID, "sha256-") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: the picture's block has no ID made of its bytes", tc.name)
+		}
+		if called != 0 || len(doc.Children) != 2 {
+			t.Fatalf("%s: child extractor called %d times, %d children", tc.name, called, len(doc.Children))
+		}
+		if w := doc.Children[1]; tc.tnef != "" && w.Source.MIME != tc.tnef {
+			t.Errorf("%s: the TNEF stream listed as %q", tc.name, w.Source.MIME)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/AOShei/go-fast-email/internal/clean"
 	"github.com/AOShei/go-fast-email/internal/rtfcp"
 	"github.com/AOShei/go-fast-email/internal/textbody"
+	"github.com/AOShei/go-fast-email/internal/tnef"
 )
 
 // An Outlook message ([MS-OXMSG]) is a compound file. The message's
@@ -235,6 +236,33 @@ func (p *props) size(id, typ uint16) (int64, bool) {
 		n = p.limit
 	}
 	return n, true
+}
+
+// tnefHead reports whether a variable-length property begins with the
+// TNEF signature, reading its first four bytes only.
+func (p *props) tnefHead(id, typ uint16) bool {
+	var head [4]byte
+	if p.f == nil {
+		v := p.values[uint32(id)<<16|uint32(typ)]
+		return copy(head[:], v) == 4 && binary.LittleEndian.Uint32(head[:]) == tnef.Signature
+	}
+	s, err := p.f.Open(p.path(substg(id, typ))...)
+	if err != nil {
+		return false
+	}
+	got, _ := s.ReadAt(head[:], 0)
+	return got == 4 && binary.LittleEndian.Uint32(head[:]) == tnef.Signature
+}
+
+// childRead reports whether ExtractChild would hand an attachment to an
+// extractor: there is one (a TNEF stream is read by this library), and
+// the depth limit is not reached. Where it would not, the attachment is
+// only listed, and its data is not needed.
+func (r *reader) childRead(tnef bool) bool {
+	if !tnef && r.opts.Child == nil {
+		return false
+	}
+	return int64(r.opts.Depth) < gofastcore.ResolveLimit(int64(r.opts.Limits.MaxDepth), gofastcore.DefaultMaxDepth)
 }
 
 // open opens the stream of the given name in the object's storage. A
@@ -765,10 +793,18 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		m.warnRef("attachment path", full, path, "an attachment's path: "+path, "attachments' paths")
 		r.child(m, file, mime, nil, listed, false)
 	default:
-		if m.cut {
-			// The text is cut: the attachment is listed, not read, and
-			// so its data is not read either; its size is listed.
+		tnefLike := isTNEF(mime) || strings.EqualFold(file, "winmail.dat")
+		// A picture shown in the body is a block, made of its data,
+		// whether or not its embedded document is read.
+		picture := !tnefLike && !listed && strings.HasPrefix(mime, "image/") && r.opts.Images != gofastcore.ImagesNone
+		if m.cut || !picture && !r.childRead(tnefLike) {
+			// The attachment is listed, not read: the text is cut, or
+			// no child extractor or the depth limit would only list it.
+			// Its data is not read either; its size is listed.
 			n, _ := ap.size(pidAttachData, ptBinary)
+			if tnefLike && !m.cut && ap.tnefHead(pidAttachData, ptBinary) {
+				mime = "application/ms-tnef" // as tnefChild names it
+			}
 			r.hand(m, file, mime, nil, n, listed)
 			return
 		}
@@ -782,7 +818,7 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		} else if data == nil {
 			data = []byte{}
 		}
-		if isTNEF(mime) || strings.EqualFold(file, "winmail.dat") {
+		if tnefLike {
 			r.tnefChild(m, file, mime, data, listed, ap.f != nil || r.owned)
 			return
 		}

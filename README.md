@@ -54,7 +54,8 @@ that begins with a header field is a message.
 message, and every HTML or RTF body is handed to `Options.Child` through
 `opts.ExtractChild` (with the exceptions below), and the result is
 appended to `Document.Children`. Without a `Child` function each is listed
-with its name and size and a `child.not_extracted` warning. The media
+with its name and size and a `child.not_extracted` warning (an Outlook
+attachment's data is then not read; its size is the stream's). The media
 type given to the dispatcher is the part's `Content-Type` value; for text
 it carries the charset parameter (`text/html; charset=iso-8859-1`), which
 the child's extractor needs.
@@ -561,7 +562,7 @@ severity is the highest of theirs.
 | `Limits.MaxDecodedBytes` | 2 GiB, shared with embedded documents; in an Outlook message, every byte read from a property stream counts, since streams can share sectors | Later parts are listed, not read |
 | `Limits.MaxTextBytes` | core's 256 MiB, shared with embedded documents; each message of a mailbox takes `BlockCost` | The part is cut; its later embedded documents are listed, not read (an Outlook attachment's data is not read either: it is listed with its size); later messages of a mailbox are not read |
 | `Limits.MaxParts` | 1,000,000 messages in a mailbox | The first are read |
-| `Limits.MaxDepth` | core's 4 | Deeper documents are listed, with `limit.exceeded` |
+| `Limits.MaxDepth` | core's 4 | Deeper documents are listed, with `limit.exceeded` (an Outlook attachment's data is then not read: it is listed with its size) |
 | `Extractor.MaxMessageBytes` | 256 MiB held in memory for one message | The message, or an Outlook property, is read to that length |
 | `Extractor.MaxHeaderBytes` | 1 MiB per header section | The section is cut |
 | `Extractor.MaxMIMEDepth` | 32 nested multiparts | Deeper ones are not read |
