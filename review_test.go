@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
+	"io"
 	"runtime"
 	"strconv"
 	"strings"
@@ -196,5 +198,91 @@ func TestMsgSharedStreamsTextBudget(t *testing.T) {
 	}
 	if doc.Metadata.Title != "Subject" || !hasWarning(doc, gofastcore.WarnLimitExceeded) {
 		t.Errorf("title %q, warnings %+v", doc.Metadata.Title, doc.Parts[0].Warnings)
+	}
+}
+
+// An attachment met once the text limit is spent is listed, not read: its
+// data is not read either, and so takes nothing from the decode budget
+// and allocates nothing, though 200 attachments that are one stream of
+// 1 MiB stand for 200 MiB. Each is listed with its size.
+func TestMsgAttachmentsAfterTextCut(t *testing.T) {
+	m := msgtest.Msg{Props: []msgtest.Prop{{ID: 0x0037, Value: "Cut"}, {ID: 0x1000, Value: strings.Repeat("Body text. ", 1000)}, {ID: 0x6789, Value: make([]byte, 1<<20)}}}
+	for range 200 {
+		m.Attachments = append(m.Attachments, msgtest.Attachment{Props: []msgtest.Prop{
+			{ID: 0x3705, Value: int32(1)}, {ID: 0x3707, Value: "a.bin"}, {ID: 0x3701, Value: []byte{0}}}})
+	}
+	data := msgtest.Build(m)
+	if n := pointAt(t, data, "__substg1.0_37010102", "__substg1.0_67890102"); n != 200 {
+		t.Fatalf("%d entries patched", n)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	doc, err := gofastemail.Extract(context.Background(), bytes.NewReader(data), int64(len(data)),
+		&gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 4 << 10}})
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDoc(t, doc)
+	if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
+		t.Errorf("%d MiB allocated for a file of %d KiB", got>>20, len(data)>>10)
+	}
+	if len(doc.Children) != 200 {
+		t.Fatalf("%d children", len(doc.Children))
+	}
+	for _, c := range doc.Children {
+		if c.Source.Size != 1<<20 || len(c.Parts) != 0 {
+			t.Fatalf("child listed with size %d and %d parts", c.Source.Size, len(c.Parts))
+		}
+	}
+	for _, w := range doc.Parts[0].Warnings {
+		if strings.Contains(w.Message, "Limits.MaxDecodedBytes") {
+			t.Errorf("the decode budget spent on what is not read: %s", w.Message)
+		}
+	}
+}
+
+// A message embedded in a message (message/rfc822, 8bit) and read by this
+// library is read where it is, in the bytes of the message it is in, not
+// copied once a level: three levels of a message of 9 MiB allocate about
+// one copy of it, the outermost.
+func TestEmbeddedMessageReadInPlace(t *testing.T) {
+	const levels = 3
+	payload := strings.Repeat("0123456789abcdef", 9<<16) // 9 MiB, past the pooled buffers
+	msg := "From: a@example.com\r\nSubject: innermost\r\nMIME-Version: 1.0\r\nContent-Type: application/octet-stream\r\n\r\n" + payload
+	for level := range levels - 1 {
+		msg = fmt.Sprintf("From: a@example.com\r\nSubject: level %d\r\nMIME-Version: 1.0\r\nContent-Type: message/rfc822\r\n\r\n%s", level, msg)
+	}
+	read := 0
+	opts := &gofastcore.Options{Child: func(ctx context.Context, _, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		if strings.HasPrefix(mime, "message/") {
+			read++
+			return gofastemail.Extract(ctx, r, size, o)
+		}
+		return nil, gofastcore.ErrUnsupported
+	}}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	doc, err := gofastemail.Extract(context.Background(), strings.NewReader(msg), int64(len(msg)), opts)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDoc(t, doc)
+	if read != levels-1 {
+		t.Fatalf("%d embedded messages read", read)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > uint64(len(msg))*3/2 {
+		t.Errorf("%d MiB allocated for %d levels of a message of %d MiB", got>>20, levels, len(msg)>>20)
+	}
+	inner := doc
+	for range levels - 1 {
+		if len(inner.Children) != 1 {
+			t.Fatalf("%d children", len(inner.Children))
+		}
+		inner = inner.Children[0]
+	}
+	if inner.Metadata.Title != "innermost" {
+		t.Errorf("innermost message: title %q", inner.Metadata.Title)
 	}
 }
