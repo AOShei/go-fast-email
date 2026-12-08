@@ -1,2 +1,4 @@
 github.com/go-fast-docs/go-fast-core v0.5.0 h1:bfXBmQ27rHioEIfEUUzeGNPP6Ko5ceYxy5zH8TM5bck=
 github.com/go-fast-docs/go-fast-core v0.5.0/go.mod h1:bIuAa29OqLbSFuh9PaiU8M/9pT4dHixw+pvr8eYArZ0=
+github.com/go-fast-docs/go-fast-email v0.11.0 h1:Mrd9gek2lhITQ0v9AMWHBq+7L+AX3/X5ML1C/Lhu9mc=
+github.com/go-fast-docs/go-fast-email v0.11.0/go.mod h1:hhgHbEAJdC8xBUCJV9rcIb2NvsZzmikIPB36XsyLI5c=
