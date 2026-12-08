@@ -12,7 +12,7 @@ The input is 7,551 messages, 56 MB:
 - two months of eight Apache mailing lists, as their archives export them;
 - the SpamAssassin public corpus (2002 to 2005), which brings HTML bodies, attachments and old character sets.
 
-Every tool measured again on 2026-12-05, go-fast-email at v0.10.3 (go-fast-core v0.4.6).
+Every tool measured again on 2026-12-05, go-fast-email at v0.10.3 (go-fast-core v0.4.6). `godoc` now builds v0.11.0, the first release at github.com/go-fast-docs; the figures here are those of v0.10.3.
 
 - **Speed with one worker.** go-fast-email reads every message in 0.51 s.
   - The Rust `mail-parser` crate is faster (0.23 s).
