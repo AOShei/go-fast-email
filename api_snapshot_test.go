@@ -36,7 +36,7 @@ func TestAPISnapshot(t *testing.T) {
 		}
 		files = append(files, file)
 	}
-	pkg, err := doc.NewFromFiles(fset, files, "github.com/AOShei/go-fast-email")
+	pkg, err := doc.NewFromFiles(fset, files, "github.com/go-fast-docs/go-fast-email")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,8 +8,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email/internal/tnef"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email/internal/tnef"
 )
 
 // Defaults for the limits of gofastcore.Options.Limits, used where a limit

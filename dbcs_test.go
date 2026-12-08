@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-email"
-	"github.com/AOShei/go-fast-email/internal/msgtest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-email"
+	"github.com/go-fast-docs/go-fast-email/internal/msgtest"
 )
 
 // needDBCS skips a test when go-fast-core's charset does not decode the

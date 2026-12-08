@@ -6,8 +6,8 @@ import (
 	"io"
 	"sync"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
 )
 
 // Memory used while one message is read, and never after, is reused from

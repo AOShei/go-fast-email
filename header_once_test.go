@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
 )
 
 // TestHeaderReadOnce: a file's header is read once, for whether it is a

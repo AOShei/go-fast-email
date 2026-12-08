@@ -21,7 +21,7 @@
 // text, CSV, TSV, Jupyter notebook, EPUB, JSON, YAML, saved web page
 // (MHTML) and subtitle (SubRip, WebVTT) attachments, by go-fast-html;
 // RTF ones by go-fast-rtf. Other attachments are listed only: the command
-// gofast of github.com/AOShei/go-fast reads mail with attachments of
+// gofast of github.com/go-fast-docs/go-fast reads mail with attachments of
 // other formats.
 // Markdown and text include them, each after a line naming it, unless
 // -children=false. The library itself reads none of these formats: a
@@ -45,10 +45,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
-	"github.com/AOShei/go-fast-html"
-	"github.com/AOShei/go-fast-rtf"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
+	"github.com/go-fast-docs/go-fast-html"
+	"github.com/go-fast-docs/go-fast-rtf"
 )
 
 func main() {

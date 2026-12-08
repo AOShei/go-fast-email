@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
-	"github.com/AOShei/go-fast-email/internal/msgtest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
+	"github.com/go-fast-docs/go-fast-email/internal/msgtest"
 )
 
 // utf16Name is a directory entry's name as a compound file stores it.

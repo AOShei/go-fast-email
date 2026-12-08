@@ -3,7 +3,7 @@ package gofastemail
 import (
 	"strings"
 
-	gofastcore "github.com/AOShei/go-fast-core"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
 )
 
 // outlookItems are the kinds of Outlook item whose details are held in

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	core "github.com/AOShei/go-fast-core/clean"
+	core "github.com/go-fast-docs/go-fast-core/clean"
 )
 
 // Text returns s with line breaks as "\n", every other control character

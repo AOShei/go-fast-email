@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
-	"github.com/AOShei/go-fast-email/internal/msgtest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
+	"github.com/go-fast-docs/go-fast-email/internal/msgtest"
 )
 
 // A compound file whose short-stream table cannot be followed is read

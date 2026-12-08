@@ -1,9 +1,9 @@
-module github.com/AOShei/go-fast-email
+module github.com/go-fast-docs/go-fast-email
 
 go 1.26.0
 
 require (
-	github.com/AOShei/go-fast-core v0.4.9
-	github.com/AOShei/go-fast-html v0.11.1
-	github.com/AOShei/go-fast-rtf v0.7.1
+	github.com/go-fast-docs/go-fast-core v0.5.0
+	github.com/go-fast-docs/go-fast-html v0.15.0
+	github.com/go-fast-docs/go-fast-rtf v0.11.0
 )

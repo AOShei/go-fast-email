@@ -12,13 +12,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-email/internal/clean"
-	"github.com/AOShei/go-fast-email/internal/rtfcp"
-	"github.com/AOShei/go-fast-email/internal/textbody"
-	"github.com/AOShei/go-fast-email/internal/tnef"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-email/internal/clean"
+	"github.com/go-fast-docs/go-fast-email/internal/rtfcp"
+	"github.com/go-fast-docs/go-fast-email/internal/textbody"
+	"github.com/go-fast-docs/go-fast-email/internal/tnef"
 )
 
 // An Outlook message ([MS-OXMSG]) is a compound file. The message's

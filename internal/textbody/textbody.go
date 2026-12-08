@@ -16,7 +16,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // RoleSignature is Attrs["role"] of a block of the signature.

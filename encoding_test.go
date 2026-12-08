@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	gofastemail "github.com/AOShei/go-fast-email"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	gofastemail "github.com/go-fast-docs/go-fast-email"
 )
 
 func detectText(t *testing.T, name string, n int) string {
