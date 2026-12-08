@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
 )
 
 // corpusRoot is GOFAST_CORPUS, or ../.testdata/corpus from the module root.

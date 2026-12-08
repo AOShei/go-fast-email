@@ -7,8 +7,8 @@ import (
 	"io"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	gofastemail "github.com/AOShei/go-fast-email"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	gofastemail "github.com/go-fast-docs/go-fast-email"
 )
 
 // TestOwnedChildren: an attachment decoded into a buffer of its own

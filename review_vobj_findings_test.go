@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
 )
 
 // allText gathers the text and attribute values of every block of a

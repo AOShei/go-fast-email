@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/limittest"
-	"github.com/AOShei/go-fast-email"
-	"github.com/AOShei/go-fast-email/internal/msgtest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/limittest"
+	"github.com/go-fast-docs/go-fast-email"
+	"github.com/go-fast-docs/go-fast-email/internal/msgtest"
 )
 
 // TestAmplification reads inputs that stand for far more than they are,

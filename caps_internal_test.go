@@ -3,7 +3,7 @@ package gofastemail
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A grouped warning is rewritten only where it still is: where a part

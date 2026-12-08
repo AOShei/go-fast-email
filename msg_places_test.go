@@ -7,8 +7,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/AOShei/go-fast-core/cfb"
-	gofastemail "github.com/AOShei/go-fast-email"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	gofastemail "github.com/go-fast-docs/go-fast-email"
 )
 
 // The blocks of an Outlook message's plain body have their places: the

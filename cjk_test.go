@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/AOShei/go-fast-email"
-	"github.com/AOShei/go-fast-email/internal/msgtest"
+	"github.com/go-fast-docs/go-fast-email"
+	"github.com/go-fast-docs/go-fast-email/internal/msgtest"
 )
 
 // u returns the characters of code points cps, so that expected text is

@@ -3,7 +3,7 @@ package gofastemail
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A path in a .msg file's compound file that holds a control character,

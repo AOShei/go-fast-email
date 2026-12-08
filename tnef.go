@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-email/internal/clean"
-	"github.com/AOShei/go-fast-email/internal/tnef"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-email/internal/clean"
+	"github.com/go-fast-docs/go-fast-email/internal/tnef"
 )
 
 // isTNEF reports whether a part's media type is that of a TNEF stream

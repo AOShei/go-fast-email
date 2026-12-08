@@ -3,7 +3,7 @@
 Extracts email (`.eml`, `.mbox`, Outlook `.msg`, TNEF `winmail.dat`),
 calendars (`.ics`) and contact lists (`.vcf`) into the shared go-fast
 document model,
-[`gofastcore.Document`](https://github.com/AOShei/go-fast-core).
+[`gofastcore.Document`](https://github.com/go-fast-docs/go-fast-core).
 The library uses the standard library and go-fast-core only; its command
 also uses go-fast-html and go-fast-rtf.
 
@@ -31,8 +31,8 @@ also uses go-fast-html and go-fast-rtf.
 
 ```go
 import (
-    "github.com/AOShei/go-fast-core"
-    "github.com/AOShei/go-fast-email"
+    "github.com/go-fast-docs/go-fast-core"
+    "github.com/go-fast-docs/go-fast-email"
 )
 
 doc, err := gofastemail.ExtractFile(ctx, "message.eml", nil)
@@ -121,7 +121,7 @@ Outlook keeps many), is read by the extension of its name: `.eml`,
 
 Every other attachment is listed with its name and size
 (`child.unsupported`): the umbrella command `gofast` of
-[go-fast](https://github.com/AOShei/go-fast) reads mail with attachments
+[go-fast](https://github.com/go-fast-docs/go-fast) reads mail with attachments
 of other formats. Core's depth limit applies. Only `cmd/gofastemail`
 imports go-fast-html and go-fast-rtf; the library package imports core
 and the standard library only, and a test checks that.

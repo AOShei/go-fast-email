@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
 )
 
 // bodySource is the body of a MIME part as written: its bytes, where they

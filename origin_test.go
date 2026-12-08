@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	gofastemail "github.com/AOShei/go-fast-email"
+	"github.com/go-fast-docs/go-fast-core"
+	gofastemail "github.com/go-fast-docs/go-fast-email"
 )
 
 // Every embedded document says where it stands in the message: the

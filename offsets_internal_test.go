@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-email/internal/clean"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-email/internal/clean"
 )
 
 // spanText decodes the body bytes raw[start:end] as the part is encoded, a

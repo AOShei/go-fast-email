@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-email"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-email"
 )
 
 // reusedMessage is message i of the reuse tests: of a size that grows with

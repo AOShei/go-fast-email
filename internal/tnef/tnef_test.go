@@ -3,8 +3,8 @@ package tnef_test
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-email/internal/msgtest"
-	"github.com/AOShei/go-fast-email/internal/tnef"
+	"github.com/go-fast-docs/go-fast-email/internal/msgtest"
+	"github.com/go-fast-docs/go-fast-email/internal/tnef"
 )
 
 func sample() []byte {

@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-email/internal/clean"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-email/internal/clean"
 )
 
 // DefaultMaxParts bounds the messages read from a mailbox when

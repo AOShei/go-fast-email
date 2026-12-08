@@ -9,11 +9,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-email/internal/clean"
-	"github.com/AOShei/go-fast-email/internal/textbody"
-	"github.com/AOShei/go-fast-email/internal/vobj"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-email/internal/clean"
+	"github.com/go-fast-docs/go-fast-email/internal/textbody"
+	"github.com/go-fast-docs/go-fast-email/internal/vobj"
 )
 
 // Bounds of calendars (.ics) and contact lists (.vcf).
