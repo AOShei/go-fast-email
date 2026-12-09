@@ -255,11 +255,12 @@ func (p *props) tnefHead(id, typ uint16) bool {
 }
 
 // childRead reports whether ExtractChild would hand an attachment to an
-// extractor: there is one (a TNEF stream is read by this library), and
-// the depth limit is not reached. Where it would not, the attachment is
-// only listed, and its data is not needed.
-func (r *reader) childRead(tnef bool) bool {
-	if !tnef && r.opts.Child == nil {
+// extractor: there is one (ours says this library reads it: a TNEF
+// stream, or a part of a delivery report), and the depth limit is not
+// reached. Where it would not, the attachment is only listed, and its
+// data is not needed.
+func (r *reader) childRead(ours bool) bool {
+	if !ours && r.opts.Child == nil {
 		return false
 	}
 	return int64(r.opts.Depth) < gofastcore.ResolveLimit(int64(r.opts.Limits.MaxDepth), gofastcore.DefaultMaxDepth)
@@ -794,10 +795,13 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		r.child(m, file, mime, nil, listed, false)
 	default:
 		tnefLike := isTNEF(mime) || strings.EqualFold(file, "winmail.dat")
+		// A part of a delivery report is read by this library, as in a
+		// MIME message (see reportChild).
+		report := !tnefLike && (isDeliveryStatus(mime) || isReturnedHeaders(mime))
 		// A picture shown in the body is a block, made of its data,
 		// whether or not its embedded document is read.
 		picture := !tnefLike && !listed && strings.HasPrefix(mime, "image/") && r.opts.Images != gofastcore.ImagesNone
-		if m.cut || !picture && !r.childRead(tnefLike) {
+		if m.cut || !picture && !r.childRead(tnefLike || report) {
 			// The attachment is listed, not read: the text is cut, or
 			// no child extractor or the depth limit would only list it.
 			// Its data is not read either; its size is listed.
@@ -820,6 +824,10 @@ func (r *reader) outlookAttachment(m *message, ap *props, title string, embedded
 		}
 		if tnefLike {
 			r.tnefChild(m, file, mime, data, listed, ap.f != nil || r.owned)
+			return
+		}
+		if report {
+			r.reportChild(m, file, mime, mime, data, listed, ap.f != nil || r.owned)
 			return
 		}
 		if !listed && strings.HasPrefix(mime, "image/") {
