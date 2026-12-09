@@ -60,7 +60,9 @@ const (
 //	                      control characters with no meaning as text were
 //	                      removed (info); the message gives the count
 //	input.repaired        a header section ended by a line that is not a
-//	                      header, a multipart body with no closing
+//	                      header, lines of a delivery status report that
+//	                      are not header fields (read as text), a
+//	                      multipart body with no closing
 //	                      boundary or no boundary at all, base64 with
 //	                      characters outside its alphabet, a compressed
 //	                      RTF body that cannot be read, a damaged TNEF
@@ -85,8 +87,9 @@ const (
 //	                      contact list (in a .msg or a TNEF stream) whose
 //	                      details are in named properties, which are not
 //	                      read
-//	part.no_text          a message, calendar, contact list or text
-//	                      alternative with no text at all (info)
+//	part.no_text          a message, calendar, contact list, text
+//	                      alternative or delivery status report with no
+//	                      text at all (info)
 const (
 	// WarnAlternatives: the message has alternative bodies
 	// (multipart/alternative). The blocks are the text/plain alternative;

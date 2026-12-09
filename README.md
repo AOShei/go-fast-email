@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.47 s | 31 MB | 0.13 s | 94 MB |
 | 400 | 0.43 s | 40 MB | 0.09 s | 219 MB |
 
-**Status: v0.10.4 (2026-12-05), on go-fast-core v0.4.8 (schema 0.4).** The changes are in
+**Status: v0.11.0 (2026-12-08), on go-fast-core v0.5.0 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
@@ -60,15 +60,18 @@ type given to the dispatcher is the part's `Content-Type` value; for text
 it carries the charset parameter (`text/html; charset=iso-8859-1`), which
 the child's extractor needs.
 
-Three kinds of embedded document are read by this library itself, with
+Four kinds of embedded document are read by this library itself, with
 or without a `Child` function, and `Child` is not called for them: a
 winmail.dat that begins with the TNEF signature, and a message attached
 inside one, which is a TNEF stream too (see Bodies below; media type
 `application/ms-tnef`); an Outlook message attached to an Outlook
 message, which is a storage of the same file, not a file of its own
-(media type `application/vnd.ms-outlook`); and a text/plain alternative
+(media type `application/vnd.ms-outlook`); a text/plain alternative
 that does not give the message's blocks, read as the message's own
-text/plain body is (format `txt`). All still go through
+text/plain body is (format `txt`); and the parts of a delivery report,
+a bounce's delivery status and the header of the message it returns
+(`message/delivery-status`, `text/rfc822-headers` and their UTF-8 forms;
+see Bodies below). All still go through
 `ExtractChild`, so that the depth limit and the budgets apply, and what
 they hold goes to `Child` in turn. An attached `.eml` (`message/rfc822`)
 is not one of them: it goes to `Child` like any other attachment.
@@ -303,6 +306,25 @@ holds the transport headers Outlook keeps, `message-class` and
   so. TNEF has been tested only on
   streams the tests build, written from [MS-OXTNEF], never on a
   winmail.dat written by Outlook: the public corpus has none.
+- **Delivery reports** (`multipart/report`, RFC 6522; a bounce): the
+  delivery status (`message/delivery-status`, RFC 3464, and
+  `message/global-delivery-status`, RFC 6533) and the header of the
+  message returned (`text/rfc822-headers`, and `message/global-headers`)
+  are read by this library, through `ExtractChild` all the same, each
+  into an embedded document of format `eml` with one `message` part,
+  its media type the part's. The header returned is read as a message's
+  header is: the subject is the heading, the headers a mail program
+  shows are the `headers` block, every field is in the metadata. The
+  delivery status, groups of fields separated by blank lines (the
+  report's, then each recipient's), gives a paragraph a group, one
+  `Name: value` a field (unfolded and decoded, as the headers note
+  writes them; a field with no value as `Name:`), its `Loc` the group's
+  fields; every field is in `Metadata.Extra` by its name in lowercase,
+  the values of a name given in several groups joined by `\n` in order.
+  A line in it that is not a field is kept as text, with what follows it
+  to the next blank line, as a paragraph of its own, and the part
+  carries `input.repaired` (info). Each is named on the `Attachments:` line as
+  any `message/` part, or a `text/` part with a name, is.
 - **message/rfc822** and every other part go to `ExtractChild`, named by
   their `filename` or `name` parameter.
 - **Outlook:** `PR_BODY` gives the blocks; `PR_HTML` (as `text/html`, with
@@ -547,11 +569,11 @@ severity is the highest of theirs.
 | `text.unmapped_glyphs` | A character set not decoded, bytes not valid in the one declared, or bytes outside ASCII in text that declares no set and whose set is not certain |
 | `text.encoding_detected` | Text that declares no character set (or US-ASCII) and is not UTF-8 was read in the set recognised from its bytes, which the message names; one warning per message, listing the sets when there are several |
 | `text.control_characters_removed` | Control characters with no meaning as text were removed from the message (info): from its body (text/plain, an Outlook body, stored text), the values of its header fields (every field, the Message-ID included; for an Outlook message, its subject, names and addresses, transport headers and message id) and image descriptions, after decoding. Tab and line ends are not counted; file names, the `From ` line of a mailbox and a TNEF stream's message id are not counted. The message gives the count. Terminal colour codes in build logs are the usual source: their ESC is removed |
-| `input.repaired` | A header section ended by a line that is not a header; a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; a part whose transfer encoding is not base64, quoted-printable, 7bit, 8bit or binary, read as it is (severity warning: its text may be wrong); an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); an Outlook property stream the compound file cannot give in full, as one that states more bytes than the file has or whose sectors lie past the file's end (what cannot be read is missing; severity error; the streams named by their paths, once per part); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
+| `input.repaired` | A header section ended by a line that is not a header; lines of a delivery status report that are not header fields, read as text (info); a multipart body without closing boundary or without any boundary; base64 with characters outside its alphabet; a part whose transfer encoding is not base64, quoted-printable, 7bit, 8bit or binary, read as it is (severity warning: its text may be wrong); an unreadable compressed RTF body; a damaged TNEF stream (cut short, a wrong checksum, an unreadable property list); an Outlook compound file whose short streams cannot be read (the properties in them are missing; severity error); an Outlook property stream the compound file cannot give in full, as one that states more bytes than the file has or whose sectors lie past the file's end (what cannot be read is missing; severity error; the streams named by their paths, once per part); in a calendar or contact list, an unmatched `END`, a missing `END`, lines that are not content lines (see Content lines) |
 | `input.external_reference` | An Outlook attachment by reference names a file outside the message; a `message/external-body` part names content elsewhere (its URL or file is in the message; nothing is fetched); a calendar's `ATTACH` or a card's `PHOTO` or `LOGO` is given by a URI. Worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library (each format has one of the three kinds): `1 reference to a file or address outside the document (an attachment's path: "C:\\a.doc"); nothing was fetched`, or `2 references to files or addresses outside the document (attachments' paths: "C:\\a.doc"; "C:\\b.doc"); nothing was fetched`. The number is of places, as core's README counts them: each attachment, part or property that refers outside counts, the same path or address given twice counting twice; the first eight distinct values are named, followed by "and others" when there are more. The count has no bound |
 | `input.unread_content` | An Outlook calendar item (an appointment or a meeting request, response or cancellation), task, contact or contact list, in an Outlook message or a TNEF stream, whose details are in named properties, which are not read: its time and place, its dates and status, its addresses and numbers, its members. One warning for the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library: "1 calendar item's time and place". The item is known by its message class (`IPM.Appointment`, `IPM.Schedule.Meeting.*`, `IPM.Task`, `IPM.TaskRequest.*`, `IPM.Contact`, `IPM.DistList`, and a recurring meeting's exception, `IPM.OLE.CLASS.{00061055-0000-0000-C000-000000000046}`); a message of another class, or one with no named properties, says nothing |
 | `limit.exceeded` (error) | Any limit below, and the fixed bounds after it |
-| `part.no_text` (info) | A message, calendar or contact list with no text at all: nothing is missing from the output |
+| `part.no_text` (info) | A message, calendar, contact list or delivery status report with no text at all: nothing is missing from the output |
 | `email.component_without_text` (warning) | Components of a calendar or contact list with no text give no block, so their properties are not in the output; the count and the kinds |
 
 ## Limits

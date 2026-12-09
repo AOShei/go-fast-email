@@ -1210,6 +1210,14 @@ func (r *reader) leaf(m *message, mediatype string, params map[string]string, na
 		r.textChild(m, name, params, data)
 	case isTNEF(mediatype) || strings.EqualFold(name, "winmail.dat"):
 		r.tnefChild(m, name, mediatype, data, true, owned)
+	case isDeliveryStatus(mediatype) || isReturnedHeaders(mediatype):
+		// A part of a delivery report: handed on, and named among the
+		// attachments, as any message/ or text/ part is.
+		if strings.HasPrefix(mediatype, "message/") {
+			r.reportChild(m, name, mediatype, mediatype, data, true, owned)
+		} else {
+			r.reportChild(m, name, mediatype, m.withCharset(mediatype, params), data, attachment || name != "", owned)
+		}
 	case strings.HasPrefix(mediatype, "message/"):
 		r.child(m, name, mediatype, data, true, owned)
 	case strings.HasPrefix(mediatype, "text/"):
@@ -1550,7 +1558,13 @@ func (r *reader) hand(m *message, name, mime string, src io.ReaderAt, size int64
 	if r.ctx.Err() != nil {
 		return
 	}
-	d := r.opts.ExtractChild(r.ctx, name, mime, src, size)
+	r.add(m, r.opts.ExtractChild(r.ctx, name, mime, src, size), name, mime, attachment)
+}
+
+// add adds the embedded document d, made of a part named name of media
+// type mime, to the message, and names it among the attachments if
+// attachment says so.
+func (r *reader) add(m *message, d *gofastcore.Document, name, mime string, attachment bool) {
 	r.placeChild(m, d)
 	m.children = append(m.children, len(r.doc.Children))
 	r.doc.Children = append(r.doc.Children, d)
