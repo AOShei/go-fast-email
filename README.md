@@ -324,7 +324,12 @@ holds the transport headers Outlook keeps, `message-class` and
   A line in it that is not a field is kept as text, with what follows it
   to the next blank line, as a paragraph of its own, and the part
   carries `input.repaired` (info). Each is named on the `Attachments:` line as
-  any `message/` part, or a `text/` part with a name, is.
+  any `message/` part, or a `text/` part with a name, is. An attachment
+  of an Outlook message or of a TNEF stream whose media type
+  (`PR_ATTACH_MIME_TAG`) is one of these four is read in the same way,
+  giving what the same bytes give in a MIME message, its `Loc` offsets
+  in the attachment's data, and is named on the `Attachments:` line as
+  any attachment is.
 - **message/rfc822** and every other part go to `ExtractChild`, named by
   their `filename` or `name` parameter.
 - **Outlook:** `PR_BODY` gives the blocks; `PR_HTML` (as `text/html`, with

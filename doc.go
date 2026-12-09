@@ -40,7 +40,8 @@
 // format txt), and the parts of a delivery report (message/delivery-status
 // and text/rfc822-headers, with their UTF-8 forms: a bounce's report,
 // as paragraphs of its fields, and the header of the message it returns,
-// read as a message's header is, each into a document of format eml),
+// read as a message's header is, each into a document of format eml;
+// an Outlook or TNEF attachment of one of these media types too),
 // which this package reads whether or not there is a
 // Child function (still through ExtractChild, so the depth limit and the
 // budgets apply); what they hold goes to the caller's Child in turn.
