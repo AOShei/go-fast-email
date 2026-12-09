@@ -35,9 +35,13 @@
 // itself. Without a Child function each is listed with a
 // child.not_extracted warning, except a winmail.dat inside a message (and
 // a message attached inside one), an Outlook message attached to an
-// Outlook message, and a text/plain alternative that does not give the
+// Outlook message, a text/plain alternative that does not give the
 // message's blocks (read as the text/plain body is, into a document of
-// format txt), which this package reads whether or not there is a
+// format txt), and the parts of a delivery report (message/delivery-status
+// and text/rfc822-headers, with their UTF-8 forms: a bounce's report,
+// as paragraphs of its fields, and the header of the message it returns,
+// read as a message's header is, each into a document of format eml),
+// which this package reads whether or not there is a
 // Child function (still through ExtractChild, so the depth limit and the
 // budgets apply); what they hold goes to the caller's Child in turn.
 //

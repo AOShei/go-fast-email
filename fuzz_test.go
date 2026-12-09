@@ -47,7 +47,9 @@ func FuzzExtract(f *testing.F) {
 func seeds() []string {
 	return []string{"", simple, alternative, mailbox, "From: a\n\nb", "From x\nFrom: a\n\nb\n\nFrom y\n\nc",
 		"From: a\nContent-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: message/rfc822\n\nFrom: c\n\nd\n--b--\n",
-		"From: a\nContent-Type: text/plain; format=flowed; delsp=yes; charset*=utf-8''x\nContent-Transfer-Encoding: quoted-printable\n\n> a =\n b=3D\n-- \nsig"}
+		"From: a\nContent-Type: text/plain; format=flowed; delsp=yes; charset*=utf-8''x\nContent-Transfer-Encoding: quoted-printable\n\n> a =\n b=3D\n-- \nsig",
+		bounce("message/delivery-status", "", bounceStatus),
+		bounce("message/global-delivery-status", "", "Reporting-MTA: dns; a\r\nnot a field\r\n\r\n  indented\r\nFrom x\r\n\r\nAction: failed\r\n")}
 }
 
 func checkOutcome(t *testing.T, doc *gofastcore.Document, err error) {

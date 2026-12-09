@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **A bounce's delivery report is read by the library itself.** In a `multipart/report` (RFC 6522), the delivery status (`message/delivery-status`, RFC 3464) and the header of the message returned (`text/rfc822-headers`) went to `Options.Child`, and the command gofastemail, which has no reader for either, listed them with `child.unsupported` (gofast read the status as plain text and the header as a message). Both, and their UTF-8 forms (`message/global-delivery-status`, `message/global-headers`, RFC 6533), are now read by this library with go-fast-core's `rfc822`, with or without a `Child` function, through `ExtractChild` all the same, each into an embedded document of format `eml` with one `message` part, its media type the part's. The header returned is read as a message's header is: the subject the heading, the headers a mail program shows the `headers` block, every field in the metadata (as gofast read it, but for the media type, now `text/rfc822-headers`). The delivery status gives a paragraph for each group of fields (the report's, then each recipient's), one `Name: value` a field, unfolded and decoded as the headers note writes them, its `Loc` the bytes of the group's fields; every field is in `Metadata.Extra`, the values of a name given in several groups joined by `\n`. A line that is not a field is kept as text with what follows it to the next blank line, with `input.repaired` (info). Each part is named on the `Attachments:` line as before. `TestBounceReport`, `TestBounceReportForms`; FuzzExtract has a bounce among its seeds.
+- The README's status line names v0.11.0 on go-fast-core v0.5.0.
+
 ## v0.11.0 (2026-12-08)
 
 - **The module moved to `github.com/go-fast-docs/go-fast-email`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-email`, from the Go module proxy.
