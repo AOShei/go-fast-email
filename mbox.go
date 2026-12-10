@@ -94,7 +94,9 @@ func (r *reader) mboxMessage(src io.ReaderAt, s span, number int) gofastcore.Par
 		n = limit
 	}
 	buf := getBuffer(n)
-	defer putBuffer(buf)
+	if pooled(n) {
+		defer putBuffer(buf)
+	}
 	got, _ := src.ReadAt(buf, s.start)
 	raw := buf[:got]
 	m.base, m.placed, m.envelopeAt, m.envelopeEnd = s.start, true, s.from, s.start
