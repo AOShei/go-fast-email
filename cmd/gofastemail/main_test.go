@@ -503,3 +503,53 @@ func TestChildrenSeparate(t *testing.T) {
 		t.Errorf("text %q", text)
 	}
 }
+
+// An HTML body's event handler code and an RTF attachment's PRINT field
+// reach the document through the readers the command uses: go-fast-html
+// v0.16.0 reads the code of an on... attribute as text into the stored
+// part (a code block, stored macro, named by the attribute), and
+// go-fast-rtf v0.12.0 counts a PRINT field in input.active_content.
+// With go-fast-html v0.15.0 and go-fast-rtf v0.11.0 neither was given.
+func TestChildrenActiveContent(t *testing.T) {
+	dir := t.TempDir()
+	eml := "From: a@example.com\nSubject: active\nContent-Type: multipart/mixed; boundary=b\n\n" +
+		"--b\nContent-Type: text/html; charset=utf-8\n\n<p onclick=\"go()\">Click.</p>\n" +
+		"--b\nContent-Type: application/rtf\nContent-Disposition: attachment; filename=p.rtf\n\n" +
+		"{\\rtf1 Before {\\field{\\*\\fldinst PRINT \"\\\\p x\"}{\\fldrslt }} after.}\n--b--\n"
+	path := filepath.Join(dir, "active.eml")
+	if err := os.WriteFile(path, []byte(eml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	if code := run(context.Background(), []string{"-quiet", path}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	var doc gofastcore.Document
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Children) != 2 {
+		t.Fatalf("%d children", len(doc.Children))
+	}
+	html, rtf := doc.Children[0], doc.Children[1]
+	handler := false
+	for _, p := range html.Parts {
+		for _, b := range p.Blocks {
+			if b.Kind == gofastcore.KindCode && b.Text == "go()" && b.Attrs[gofastcore.AttrStored] == "macro" && b.Attrs["name"] == "onclick" {
+				handler = true
+			}
+		}
+	}
+	if !handler {
+		t.Errorf("the HTML body: no stored code block for its onclick handler: %+v", html.Parts)
+	}
+	printer := false
+	for _, w := range rtf.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent && strings.Contains(w.Message, "field that sends code to the printer") {
+			printer = true
+		}
+	}
+	if !printer {
+		t.Errorf("the RTF attachment: no PRINT field in input.active_content: %+v", rtf.Warnings)
+	}
+}
