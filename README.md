@@ -15,6 +15,18 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.47 s | 31 MB | 0.13 s | 94 MB |
 | 400 | 0.43 s | 40 MB | 0.09 s | 219 MB |
 
+**Large messages.** A message's bytes are let go as soon as nothing still to be read is in them, text that needs no cleaning is not copied to be cleaned, and the command writes the JSON of an input of more than 1 MiB a part at a time, never whole. The command on one message of about 100 MiB, its peak heap (the heap's objects, in use or not yet collected, sampled every 0.1 ms) and the process's peak resident size, median of 5 runs (`GOMAXPROCS=2`, Go's default `GOGC`; v0.12.0, then this release; measured on 2026-12-10):
+
+| Message | Text: heap | Resident | JSON: heap | Resident |
+|---|---|---|---|---|
+| Plain text body (English, ASCII) | 702.4 to 428.0 MiB | 719.1 to 556.3 MiB | 788.5 to 428.1 MiB | 921.6 to 556.3 MiB |
+| Plain text body (French, UTF-8) | 598.7 to 544.5 MiB | 728.8 to 605.0 MiB | 878.4 to 544.5 MiB | 933.0 to 604.4 MiB |
+| 75 MiB of text in a base64 attachment | 521.4 to 312.4 MiB | 586.4 to 391.5 MiB | 762.1 to 312.4 MiB | 823.2 to 349.2 MiB |
+| Attached message with a plain text body | 702.4 to 428.0 MiB | 715.3 to 556.5 MiB | 788.5 to 428.1 MiB | 918.9 to 556.2 MiB |
+| HTML body | 1,741.8 to 1,534.4 MiB | 1,936.3 to 1,797.4 MiB | 1,895.0 to 1,534.4 MiB | 2,182.6 to 1,797.8 MiB |
+
+Markdown's figures are text's to within 3 MiB, but for two that vary from run to run: the base64 attachment's resident size with this release (347.8 MiB), and the HTML body's (heap 1,634.4 to 1,644.3 MiB, resident 1,893.7 to 1,838.8 MiB). The HTML body is read by go-fast-html, whose own memory is most of it. On the 7,551 messages above nothing changes: the median peak resident size of 10 runs is 22.0 MB with v0.12.0 and 22.4 MB with this release with one worker, 45.0 and 42.9 MB with 24.
+
 **Status: v0.12.0 (2026-12-10), on go-fast-core v0.6.4 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -136,6 +148,10 @@ file named on the command line is read whatever its name, so a
 winmail.dat is read when it is named. With one input the JSON is
 indented; with several, each document is one line of JSON, and in
 Markdown and text a line naming the file comes before each document.
+The JSON of an input of more than 1 MiB is written a part at a time
+(go-fast-core's `JSONWriter`), never held whole; a smaller one's is made
+whole first, in a buffer reused from one document to the next, which is
+faster for the many small messages of a batch. The bytes are the same.
 Only the documents go to standard output. A document with warnings of
 severity error is named on standard error with their codes. The exit
 status is 1 if an input could not be read, 2 for a usage error.
@@ -596,6 +612,15 @@ severity is the highest of theirs.
 | `Extractor.MaxMIMEParts` | 10,000 MIME parts per message | The rest are not read |
 
 A message is held in memory, with at most one decoded part beside it. A
+message of more than 8 MiB (a smaller one is read into a buffer reused
+from one message to the next) is let go as soon as nothing still to be
+read is in it: once its last part is decoded from base64 or
+quoted-printable and handed on, or once a text body is decoded into
+text, so that it is not held beside the text or the part. A text body
+whose blocks' places are found through its bytes as written (one in
+quoted-printable or base64, or in a character set other than UTF-8)
+holds them until the places are found. Text that needs no cleaning is
+not copied to be cleaned. A
 message embedded in another (`message/rfc822`), when the child extractor
 hands this library the reader it was given, is read where it is, in the
 bytes of the message it is in or of its decoded part, not copied again. A mailbox is scanned a line at a time and read one message

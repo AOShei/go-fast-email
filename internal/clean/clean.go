@@ -21,9 +21,19 @@ func Text(s string) string {
 }
 
 // TextN is Text, and the number of control characters removed: not
-// counting tab and line breaks, which are kept.
+// counting tab and line breaks, which are kept. Text that needs nothing
+// done is s itself, not a copy, so that a text body of 100 MiB is not held
+// twice; other text is cleaned as core's String cleans it, without
+// looking again at what Plain has looked at. (The conversion to []byte
+// copies nothing: core's cleaning only reads it, and the compiler sees
+// it.)
 func TextN(s string) (string, int) {
-	return core.String([]byte(s), core.Ligatures)
+	b := []byte(s)
+	if core.Plain(b) {
+		return s, 0
+	}
+	out, n := core.Append(make([]byte, 0, len(b)), b, core.Ligatures)
+	return string(out), n
 }
 
 // TextMapN is TextN, and a map from offsets in the text back to offsets in

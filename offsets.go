@@ -8,13 +8,19 @@ import (
 	"github.com/go-fast-docs/go-fast-core/rfc822"
 )
 
-// bodySource is the body of a MIME part as written: its bytes, where they
-// begin in the message's bytes (-1 when not known: a body that was itself
-// decoded from a transfer encoding), and its transfer encoding.
+// bodySource is the body of a MIME part as written: whether there is one
+// (ok), where it begins in the message's bytes (-1 when not known: a body
+// that was itself decoded from a transfer encoding), its length, its
+// transfer encoding, and its bytes. The bytes are kept only as long as
+// the places of a text body's blocks may need them (plainText): every
+// other use needs the length alone, and a slice of the message's bytes
+// holds all of them.
 type bodySource struct {
-	raw []byte
-	at  int
-	cte string
+	ok   bool
+	raw  []byte
+	size int
+	at   int
+	cte  string
 }
 
 // fileOffset returns the offset in the file of the byte at offset off of

@@ -178,7 +178,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(inputs) == 1 {
 		jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
 	}
-	var buf []byte // see jsonBufferLimit
+	var buf []byte // see jsonWholeMax
 
 	written := 0
 	for _, path := range inputs {
@@ -215,13 +215,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				if len(docs) > 1 {
 					o = nil // one line per document
 				}
-				buf, err = d.AppendJSON(buf[:0], o)
-				if err == nil {
-					buf = append(buf, '\n')
-					_, err = w.Write(buf)
-				}
-				if cap(buf) > jsonBufferLimit {
-					buf = nil
+				if d.Source.Size > jsonWholeMax {
+					err = writeJSON(w, d, o)
+				} else {
+					buf, err = d.AppendJSON(buf[:0], o)
+					if err == nil {
+						buf = append(buf, '\n')
+						_, err = w.Write(buf)
+					}
+					if cap(buf) > jsonBufferLimit {
+						buf = nil
+					}
 				}
 			case "markdown":
 				if len(inputs) > 1 && i == 0 {
@@ -280,10 +284,16 @@ func dispatcher(extractor *gofastemail.Extractor) gofastcore.ChildFunc {
 		// text reads with go-fast-html. Where it cannot determine the
 		// set of text that declares none, the -charset given is used:
 		// not before, since a set given to go-fast-html overrides a
-		// <meta> declaration in the HTML.
+		// <meta> declaration in the HTML. Only then is r read again:
+		// otherwise nothing here holds it while go-fast-html reads the
+		// copy it makes, so that the message's bytes behind it can be
+		// freed meanwhile.
 		text := func(h *gofasthtml.Extractor) (*gofastcore.Document, error) {
+			if h.Charset != "" || extractor.Charset == "" {
+				return h.Extract(ctx, r, size, o)
+			}
 			doc, err := h.Extract(ctx, r, size, o)
-			if errors.Is(err, gofasthtml.ErrEncodingUnknown) && h.Charset == "" && extractor.Charset != "" {
+			if errors.Is(err, gofasthtml.ErrEncodingUnknown) {
 				h.Charset = extractor.Charset
 				return h.Extract(ctx, r, size, o)
 			}
@@ -385,12 +395,39 @@ func headerPresent(v string) bool {
 	return false
 }
 
+// jsonWholeMax is the size of the largest input whose document's JSON is
+// made whole before it is written: in a buffer reused from one document
+// to the next (dropped when it grows past jsonBufferLimit), which is
+// faster for the many small messages of a batch. The JSON of a larger
+// document is written a part at a time (writeJSON), never held whole
+// beside the document: for a message of 100 MiB, the JSON made whole
+// held hundreds of MiB more.
+const jsonWholeMax = 1 << 20 // 1 MiB
+
 // jsonBufferLimit is the largest JSON buffer kept from one document to
-// the next. Each goroutine that writes JSON appends a document's JSON to a
-// buffer of its own, reused for every document it writes; a buffer larger
-// than this after a document is dropped, so that one huge document does
-// not hold its memory for the rest of the run.
+// the next; a buffer larger than this after a document is dropped, so
+// that one large document does not hold its memory for the rest of the
+// run.
 const jsonBufferLimit = 64 << 20 // 64 MiB
+
+// writeJSON writes the JSON of d to w, and a newline: the bytes
+// AppendJSON gives, written a part at a time (go-fast-core's JSONWriter),
+// so that the JSON of a large document is never held whole beside it.
+func writeJSON(w io.Writer, d *gofastcore.Document, o *gofastcore.JSONOptions) error {
+	jw := gofastcore.NewJSONWriter(w, d, o)
+	for i := range d.Parts {
+		if err := jw.WritePart(&d.Parts[i]); err != nil {
+			return err
+		}
+	}
+	if err := jw.WriteChildren(d.Children); err != nil {
+		return err
+	}
+	if err := jw.WriteWarnings(d.Warnings); err != nil {
+		return err
+	}
+	return jw.Close()
+}
 
 // moduleVersion is the version this command was built from.
 func moduleVersion() string {

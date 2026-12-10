@@ -82,7 +82,7 @@ func bufferClass(size int64) int {
 }
 
 // getBuffer returns a buffer of size bytes, from a pool when there is one
-// of its class. What it holds is not cleared.
+// of its class (see pooled). What it holds is not cleared.
 func getBuffer(size int64) []byte {
 	c := bufferClass(size)
 	if c > maxBufferClass {
@@ -93,6 +93,15 @@ func getBuffer(size int64) []byte {
 	}
 	return make([]byte, size, int64(1)<<c)
 }
+
+// pooled reports whether getBuffer takes a buffer of size bytes from a
+// pool, to be given back with putBuffer once it is read. A larger one is
+// made for its reading alone and never given back: the reader holds it
+// only where it reads it (no deferred putBuffer), so that it is freed as
+// soon as nothing refers to it, while what was made of it is still being
+// made, and not when the reading ends. A message of 100 MiB is then not
+// held beside its text.
+func pooled(size int64) bool { return bufferClass(size) <= maxBufferClass }
 
 // putBuffer gives back a buffer of getBuffer: nothing may use it after.
 func putBuffer(b []byte) {

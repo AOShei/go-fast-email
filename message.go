@@ -593,7 +593,9 @@ func (r *reader) eml(src io.ReaderAt, size int64) (*gofastcore.Document, error) 
 		raw = raw[:n]
 	} else {
 		raw = getBuffer(n)
-		defer putBuffer(raw)
+		if pooled(n) {
+			defer putBuffer(raw)
+		}
 		if got, err := src.ReadAt(raw, 0); int64(got) < n {
 			return nil, fmt.Errorf("gofastemail: reading: %v: %w", err, gofastcore.ErrMalformed)
 		}
@@ -1065,7 +1067,7 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, at int, depth 
 	}
 	data, _ := r.decode(m, cte, body) // nil when over the limit
 	// The body as written, for the places of the blocks made of it.
-	m.body = bodySource{raw: body, at: at, cte: cte}
+	m.body = bodySource{ok: body != nil, raw: body, size: len(body), at: at, cte: cte}
 	m.imageAt = 0 // a picture block is this part's, or none
 	defer func() { m.body = bodySource{at: -1} }()
 	cid := contentID(h)
@@ -1147,9 +1149,9 @@ func (r *reader) image(m *message, mediatype, name, desc, cid string, data []byt
 	if name != "" {
 		b.Attrs = map[string]string{gofastcore.AttrName: name}
 	}
-	if src := m.body; src.raw != nil && src.at >= 0 {
+	if src := m.body; src.ok && src.at >= 0 {
 		// The picture's place: its part's body as written.
-		m.locate(&b, src.at, src.at+len(src.raw))
+		m.locate(&b, src.at, src.at+src.size)
 	}
 	m.part.Blocks = append(m.part.Blocks, b)
 	m.imageAt = len(m.part.Blocks) // the embedded document that follows is this picture
@@ -1196,9 +1198,16 @@ func imageSize(mediatype string, data []byte) (int, int) {
 // says data is the part's own buffer, which nothing writes into again
 // (see child).
 func (r *reader) leaf(m *message, mediatype string, params map[string]string, name string, attachment, alt bool, data []byte, owned bool) {
-	switch {
-	case mediatype == "text/plain" && !attachment && !alt:
+	if mediatype == "text/plain" && !attachment && !alt {
 		r.textBody(m, params, data)
+		return
+	}
+	// Only a text body's blocks are placed through the body as written;
+	// what any other part gives needs its length alone. Let go of the
+	// bytes, so that a part decoded from base64 or quoted-printable and
+	// handed on does not hold the message's (see bodySource).
+	m.body.raw = nil
+	switch {
 	case mediatype == "text/html" && !attachment:
 		for _, rel := range m.rels {
 			if rel.root && data != nil {
@@ -1275,15 +1284,25 @@ func (r *reader) plainText(m *message, label string, o textbody.Options, data []
 		}
 		m.charsetReport()(rfc822.NormalizeCharset(label), res)
 	}
-	src := m.body
-	if !m.placed || src.raw == nil || src.at < 0 {
+	if !m.placed || !m.body.ok || m.body.at < 0 {
 		text = m.text(text)
 		m.part.Blocks, _ = textbody.Blocks(m.part.Blocks, text, o, func(n int) bool { return r.take(m, n) })
 		return
 	}
 	// Each block's place, taken back through the cleaning, the character
 	// set and the transfer encoding to the body as written, and so to the
-	// file.
+	// file. The body as written is needed only where it was quoted-
+	// printable or base64, by the transfer map; otherwise it is let go
+	// here, before the blocks are made, so that it is freed while they
+	// are, where nothing else holds it (a message's bytes, once the last
+	// of its parts is being read; see bodySource).
+	at, cte := m.body.at, m.body.cte
+	tmap := rfc822.NewTransferMap(cte, m.body.raw)
+	var checked []byte // the body as written, for spanCheck only
+	if spanCheck != nil {
+		checked = m.body.raw
+	}
+	m.body.raw = nil
 	decoded := text
 	text = m.text(decoded)
 	// The blocks begin and end with lines, which cleaning keeps: their
@@ -1298,7 +1317,6 @@ func (r *reader) plainText(m *message, label string, o textbody.Options, data []
 		_, _, kmap := clean.TextMapN(decoded)
 		cstart, cend = kmap.Source, kmap.Source
 	}
-	tmap := rfc822.NewTransferMap(src.cte, src.raw)
 	first := len(m.part.Blocks)
 	type span struct{ start, end int }
 	var spans []span
@@ -1307,9 +1325,9 @@ func (r *reader) plainText(m *message, label string, o textbody.Options, data []
 	for i, sp := range spans {
 		start := tmap.Source(cmap.Source(cstart(sp.start)))
 		end := tmap.End(cmap.Source(cend(sp.end)))
-		m.locate(&m.part.Blocks[first+i], src.at+start, src.at+max(end, start))
+		m.locate(&m.part.Blocks[first+i], at+start, at+max(end, start))
 		if spanCheck != nil {
-			spanCheck(src.raw, src.cte, label, m.def, res, start, max(end, start), m.part.Blocks[first+i].Text)
+			spanCheck(checked, cte, label, m.def, res, start, max(end, start), m.part.Blocks[first+i].Text)
 		}
 	}
 }
@@ -1389,6 +1407,15 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 			})
 	}
 	r.stored(m, NotePreamble, mp.Preamble, at) // the body's start
+	// The epilogue's text is made now and its block added after the
+	// parts', and each part is let go as it is read: nothing here then
+	// holds the body while its last part is read, so that the message's
+	// bytes are freed as soon as that part no longer needs them (once
+	// decoded from base64 or quoted-printable and handed on, or once a
+	// text body is decoded; see bodySource).
+	epilogue, epilogueSize := r.storedText(m, mp.Epilogue), len(mp.Epilogue)
+	epilogueStart := epilogueAt(at, body, mp.Epilogue)
+	more := mp.More
 	defaultType := "text/plain"
 	if mediatype == "multipart/digest" {
 		defaultType = "message/rfc822"
@@ -1407,6 +1434,12 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 			s.at = at + mp.Offsets[i] + bodyAt
 		}
 		subs = append(subs, s)
+	}
+	// next returns part i, which is let go here.
+	next := func(i int) sub {
+		s := subs[i]
+		subs[i] = sub{}
+		return s
 	}
 	if mediatype == "multipart/alternative" && len(subs) > 1 {
 		plain := -1
@@ -1436,7 +1469,8 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 					return fmt.Sprintf("%s sets of alternative bodies of different kinds: %s; in each, a text/plain body that is not an attachment gives the blocks, the others are embedded documents", count, list)
 				})
 		}
-		for i, s := range subs {
+		for i := range subs {
+			s := next(i)
 			r.entity(m, s.h, s.body, s.at, depth+1, alt || plain >= 0 && i != plain, defaultType)
 		}
 	} else if mediatype == "multipart/related" {
@@ -1454,36 +1488,48 @@ func (r *reader) multipart(m *message, mediatype string, params map[string]strin
 		}
 		rel := &related{}
 		m.rels = append(m.rels, rel)
-		for i, s := range subs {
+		for i := range subs {
 			if i == root {
 				rel.root = true
 			} else {
 				m.sibling = rel
 			}
+			s := next(i)
 			r.entity(m, s.h, s.body, s.at, depth+1, alt, defaultType)
 			rel.root, m.sibling = false, nil
 		}
 		m.rels = m.rels[:len(m.rels)-1]
 	} else {
-		for _, s := range subs {
+		for i := range subs {
+			s := next(i)
 			r.entity(m, s.h, s.body, s.at, depth+1, alt, defaultType)
 		}
 	}
-	if mp.More {
+	if more {
 		m.warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("the message has more than %d MIME parts; the rest are not read", r.e.maxParts()))
 	}
-	r.stored(m, NoteEpilogue, mp.Epilogue, epilogueAt(at, body, mp.Epilogue))
+	r.storedBlock(m, NoteEpilogue, epilogue, epilogueStart, epilogueSize)
 }
 
 // stored adds the text of a preamble or epilogue as a note whose type
 // says where it came from. No display reason is set: the format declares
 // none.
 func (r *reader) stored(m *message, kind string, raw []byte, at int) {
+	r.storedBlock(m, kind, r.storedText(m, raw), at, len(raw))
+}
+
+// storedText is the text of a note stored made of raw, "" for none.
+func (r *reader) storedText(m *message, raw []byte) string {
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return
+		return ""
 	}
 	text, _ := rfc822.DecodeCharsetDefault("", m.def, raw)
-	text = strings.TrimSpace(m.text(text))
+	return strings.TrimSpace(m.text(text))
+}
+
+// storedBlock adds the note of stored, its text made by storedText of
+// size bytes at offset at of the message's bytes (-1 if not known).
+func (r *reader) storedBlock(m *message, kind, text string, at, size int) {
 	if text == "" {
 		return
 	}
@@ -1493,7 +1539,7 @@ func (r *reader) stored(m *message, kind string, raw []byte, at int) {
 	b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
 		Attrs: map[string]string{gofastcore.AttrNoteType: kind}}
 	if at >= 0 {
-		m.locate(&b, at, at+len(raw))
+		m.locate(&b, at, at+size)
 	}
 	m.part.Blocks = append(m.part.Blocks, b)
 }
@@ -1606,9 +1652,9 @@ func (r *reader) placeChild(m *message, d *gofastcore.Document) {
 		switch src := m.body; {
 		case m.originSet:
 			o.Loc = m.origin
-		case m.placed && src.raw != nil && src.at >= 0:
+		case m.placed && src.ok && src.at >= 0:
 			var b gofastcore.Block
-			m.locate(&b, src.at, src.at+len(src.raw))
+			m.locate(&b, src.at, src.at+src.size)
 			o.Loc = b.Loc
 		}
 		d.Source.Origin = o
