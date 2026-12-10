@@ -15,7 +15,7 @@ also uses go-fast-html and go-fast-rtf.
 | 200 | 0.47 s | 31 MB | 0.13 s | 94 MB |
 | 400 | 0.43 s | 40 MB | 0.09 s | 219 MB |
 
-**Status: v0.11.0 (2026-12-08), on go-fast-core v0.5.0 (schema 0.4).** The changes are in
+**Status: v0.12.0 (2026-12-10), on go-fast-core v0.6.4 (schema 0.4).** The changes are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 | Format | State |
