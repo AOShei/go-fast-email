@@ -66,7 +66,8 @@ that begins with a header field is a message.
 message, and every HTML or RTF body is handed to `Options.Child` through
 `opts.ExtractChild` (with the exceptions below), and the result is
 appended to `Document.Children`. Without a `Child` function each is listed
-with its name and size and a `child.not_extracted` warning (an Outlook
+with its name and size and a `child.not_extracted` warning (severity
+warning: its content is left out; an Outlook
 attachment's data is then not read; its size is the stream's). The media
 type given to the dispatcher is the part's `Content-Type` value; for text
 it carries the charset parameter (`text/html; charset=iso-8859-1`), which
@@ -153,8 +154,13 @@ The JSON of an input of more than 1 MiB is written a part at a time
 whole first, in a buffer reused from one document to the next, which is
 faster for the many small messages of a batch. The bytes are the same.
 Only the documents go to standard output. A document with warnings of
-severity error is named on standard error with their codes. The exit
-status is 1 if an input could not be read, 2 for a usage error.
+severity error, its own or those of its embedded documents (an
+attachment that could not be read carries `child.failed` on the embedded
+document), is named on standard error with their codes
+(`mail.eml: warnings: child.failed`). The exit
+status is 1 if an input could not be read, 2 for a usage error; an
+attachment that could not be read, or is listed only, does not change
+it.
 
 | Flag | Effect |
 |---|---|

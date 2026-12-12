@@ -12,8 +12,9 @@
 // is read when it is named. With one input the JSON is indented; with
 // several, each document is one line.
 // Only the documents go to standard output: everything said about them
-// goes to standard error, and the exit status is 1 if any input could not
-// be read.
+// goes to standard error (a file with warnings of severity error, its own
+// or those of its embedded documents, is named there with their codes),
+// and the exit status is 1 if any input could not be read.
 //
 // Embedded documents are extracted too: attached messages, calendars
 // (an invitation's text/calendar alternative) and contact lists by this

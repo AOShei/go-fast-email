@@ -33,7 +33,7 @@
 // messages are handed to Options.Child through Options.ExtractChild and
 // appended to Document.Children; this package reads none of those formats
 // itself. Without a Child function each is listed with a
-// child.not_extracted warning, except a winmail.dat inside a message (and
+// child.not_extracted warning (severity warning), except a winmail.dat inside a message (and
 // a message attached inside one), an Outlook message attached to an
 // Outlook message, a text/plain alternative that does not give the
 // message's blocks (read as the text/plain body is, into a document of

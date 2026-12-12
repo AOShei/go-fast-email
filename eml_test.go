@@ -117,6 +117,29 @@ func TestHTMLOnly(t *testing.T) {
 	}
 }
 
+// Without a dispatcher an embedded document is listed and not read: its
+// child.not_extracted is of severity warning (go-fast-core v0.8.0; it was
+// info), as content left out is never info.
+func TestChildNotExtractedIsAWarning(t *testing.T) {
+	msg := "From: a@example.com\nContent-Type: multipart/mixed; boundary=b\n\n--b\n\nText.\n" +
+		"--b\nContent-Type: text/html\n\n<b>hi</b>\n" +
+		"--b\nContent-Type: application/pdf\nContent-Disposition: attachment; filename=x.pdf\n\n%PDF\n--b--\n"
+	doc := extract(t, msg, nil)
+	if len(doc.Children) != 2 {
+		t.Fatalf("%d children", len(doc.Children))
+	}
+	for i, c := range doc.Children {
+		if len(c.Warnings) != 1 || c.Warnings[0].Code != gofastcore.WarnChildNotExtracted || c.Warnings[0].Severity != gofastcore.SeverityWarning {
+			t.Errorf("child %d: %+v, want one child.not_extracted of severity warning", i, c.Warnings)
+		}
+	}
+	// It is no error: the command's remarks, which count the warnings of
+	// severity error of a document and its embedded documents, are empty.
+	if note := doc.Remarks(); note != "" {
+		t.Errorf("remarks %q", note)
+	}
+}
+
 func hasChildWarning(d *gofastcore.Document, code string) bool {
 	for _, w := range d.Warnings {
 		if w.Code == code {
