@@ -504,6 +504,45 @@ func TestChildrenSeparate(t *testing.T) {
 	}
 }
 
+// TestRemarksCountEmbeddedDocuments: an attachment that could not be read
+// carries its warning (child.failed, severity error) on the embedded
+// document, and the line the command writes on standard error for the
+// file counts it (go-fast-core v0.8.0, Document.Remarks; before, only the
+// message's own warnings were counted and nothing was written). The file
+// was read: the exit status is 0. -quiet writes nothing.
+func TestRemarksCountEmbeddedDocuments(t *testing.T) {
+	dir := t.TempDir()
+	eml := "From: a@example.com\nSubject: book\nContent-Type: multipart/mixed; boundary=b\n\n--b\n\nSee the book.\n" +
+		"--b\nContent-Type: application/epub+zip\nContent-Disposition: attachment; filename=x.epub\n\nnot a zip\n" +
+		"--b\nContent-Type: application/pdf\nContent-Disposition: attachment; filename=x.pdf\n\n%PDF\n--b--\n"
+	path := filepath.Join(dir, "book.eml")
+	if err := os.WriteFile(path, []byte(eml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	if code := run(context.Background(), []string{path}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	var doc gofastcore.Document
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Children) != 2 || len(doc.Children[0].Warnings) != 1 || doc.Children[0].Warnings[0].Code != gofastcore.WarnChildFailed ||
+		len(doc.Children[1].Warnings) != 1 || doc.Children[1].Warnings[0].Code != gofastcore.WarnChildUnsupported {
+		t.Fatalf("children %+v", doc.Children)
+	}
+	// The attachment of a format the command does not read is a warning,
+	// not an error: it is not in the line.
+	if got, want := errs.String(), path+": warnings: child.failed\n"; got != want {
+		t.Errorf("standard error %q, want %q", got, want)
+	}
+	out.Reset()
+	errs.Reset()
+	if code := run(context.Background(), []string{"-quiet", path}, &out, &errs); code != 0 || errs.Len() != 0 {
+		t.Errorf("-quiet: exit %d, standard error %q", code, errs.String())
+	}
+}
+
 // An HTML body's event handler code and an RTF attachment's PRINT field
 // reach the document through the readers the command uses: go-fast-html
 // v0.16.0 reads the code of an on... attribute as text into the stored

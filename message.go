@@ -1097,6 +1097,15 @@ func (r *reader) entity(m *message, h rfc822.Header, body []byte, at int, depth 
 	r.leaf(m, mediatype, params, name, attachment, alt, data, owned)
 }
 
+// attrAttribute is the key under which a note of type attribute names
+// the attribute its text comes from (go-fast-core, NoteAttribute), and
+// imageTextName the name MIME gives a picture's description (RFC 2045,
+// section 8), written as the RFC writes it however the message does.
+const (
+	attrAttribute = "attribute"
+	imageTextName = "Content-Description"
+)
+
 // maxImageRef bounds the "cid:" address used as an image's ID; a longer
 // one is replaced by a hash, as go-fast-html's MHTML does.
 const maxImageRef = 2048
@@ -1108,12 +1117,20 @@ const maxImageRef = 2048
 // has one, the address its HTML body refers to it by, as go-fast-html
 // gives the picture in that body and in MHTML; otherwise, or where the
 // document gave that ID to other bytes, it is made from the bytes.
+//
+// With ImagesNone there is no image block, and the picture's description
+// (desc, a MIME part's Content-Description: the only text of a picture
+// this package reads) is kept as a note where the image block would
+// stand, with the same location: type attribute, and the header field's
+// name in Attrs["attribute"], as go-fast-core has it for an image's
+// alternative text. A picture with no description gives nothing.
 func (r *reader) image(m *message, mediatype, name, desc, cid string, data []byte) {
-	if r.opts.Images == gofastcore.ImagesNone {
-		return
-	}
+	none := r.opts.Images == gofastcore.ImagesNone
 	desc, controls := clean.LineN(desc)
 	text := gofastcore.ExpandLigatures(clean.Cut(desc, maxImageText))
+	if none && text == "" {
+		return
+	}
 	if !r.take(m, gofastcore.BlockCost+len(text)) {
 		return
 	}
@@ -1124,6 +1141,15 @@ func (r *reader) image(m *message, mediatype, name, desc, cid string, data []byt
 		m.warnCount(gofastcore.WarnLimitExceeded, "image text", 1, func(n int) string {
 			return fmt.Sprintf("image descriptions longer than %d bytes are cut to %d (%s)", maxImageText, maxImageText, things(n, "description"))
 		})
+	}
+	if none {
+		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, attrAttribute: imageTextName}}
+		if src := m.body; src.ok && src.at >= 0 {
+			m.locate(&b, src.at, src.at+src.size)
+		}
+		m.part.Blocks = append(m.part.Blocks, b)
+		return
 	}
 	img := &gofastcore.Image{MIME: mediatype}
 	if len(data) > 0 {

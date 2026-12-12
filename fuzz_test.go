@@ -30,6 +30,8 @@ func FuzzExtract(f *testing.F) {
 	f.Add([]byte(invitation))
 	f.Add([]byte(contacts))
 	f.Add([]byte("BEGIN:VCARD\nN;CHARSET=ISO-8859-1;QUOTED-PRINTABLE:M=FC;=\nJ\nPHOTO:data:image/gif;base64,R0lGODdh\nEND:VCARD"))
+	// Pictures shown in a message, with a description and without.
+	f.Add([]byte("From: a\nContent-Type: multipart/mixed; boundary=b\n\n--b\n\nx\n--b\nContent-Type: image/gif\nContent-Description: =?utf-8?q?un_plan=C3=A9?=\nContent-Transfer-Encoding: base64\n\nR0lGODdh\n--b\nContent-Type: image/png\n\ny\n--b--\n"))
 	e := &gofastemail.Extractor{MaxMessageBytes: 1 << 20}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		// An input that takes seconds is a bug: crash the worker, so that
@@ -40,6 +42,50 @@ func FuzzExtract(f *testing.F) {
 		opts := &gofastcore.Options{Child: dispatcher(&got), Limits: gofastcore.Limits{MaxDecodedBytes: 4 << 20, MaxTextBytes: 4 << 20}}
 		doc, err := e.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), opts)
 		checkOutcome(t, doc, err)
+
+		// The same input with no image blocks asked for: the outcome is
+		// as sound, there is no image block, and the descriptions of the
+		// pictures are the notes of type attribute, in the same order
+		// (unless a budget cut either document: an image block with no
+		// text costs what no block does not).
+		got = got[:0]
+		none := *opts
+		none.Images = gofastcore.ImagesNone
+		bare, bareErr := e.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), &none)
+		checkOutcome(t, bare, bareErr)
+		if (err == nil) != (bareErr == nil) {
+			t.Fatalf("with images: %v; with ImagesNone: %v", err, bareErr)
+		}
+		if err != nil {
+			return
+		}
+		var described, notes []string
+		for _, p := range doc.Parts {
+			for _, b := range p.Blocks {
+				if b.Kind == gofastcore.KindImage && b.Text != "" {
+					described = append(described, b.Text)
+				}
+			}
+		}
+		for _, p := range bare.Parts {
+			for _, b := range p.Blocks {
+				switch {
+				case b.Kind == gofastcore.KindImage:
+					t.Fatalf("an image block with ImagesNone: %+v", b)
+				case b.Kind == gofastcore.KindNote && b.Attrs[gofastcore.AttrNoteType] == gofastcore.NoteAttribute:
+					if b.Text == "" || b.Attrs["attribute"] != "Content-Description" || len(b.Attrs) != 2 {
+						t.Fatalf("note of type attribute: %+v", b)
+					}
+					notes = append(notes, b.Text)
+				}
+			}
+		}
+		if hasWarning(doc, gofastcore.WarnLimitExceeded) || hasWarning(bare, gofastcore.WarnLimitExceeded) {
+			return
+		}
+		if fmt.Sprintf("%q", described) != fmt.Sprintf("%q", notes) {
+			t.Fatalf("descriptions of the image blocks %q, notes with ImagesNone %q", described, notes)
+		}
 	})
 }
 

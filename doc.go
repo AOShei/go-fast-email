@@ -27,13 +27,17 @@
 // For a single message the headers are in Metadata.Extra. The text/plain
 // body (or an Outlook message's PR_BODY) becomes paragraphs, quotes and the
 // signature; pictures shown in the message are image blocks, unless
-// Options.Images is gofastcore.ImagesNone.
+// Options.Images is gofastcore.ImagesNone: then a picture's description
+// (its Content-Description, the image block's text) is kept as a note of
+// type attribute where the image block would stand, with
+// Attrs["attribute"] = "Content-Description", and a picture with no
+// description gives nothing.
 //
 // HTML and RTF bodies, other alternatives, attachments and attached
 // messages are handed to Options.Child through Options.ExtractChild and
 // appended to Document.Children; this package reads none of those formats
 // itself. Without a Child function each is listed with a
-// child.not_extracted warning, except a winmail.dat inside a message (and
+// child.not_extracted warning (severity warning), except a winmail.dat inside a message (and
 // a message attached inside one), an Outlook message attached to an
 // Outlook message, a text/plain alternative that does not give the
 // message's blocks (read as the text/plain body is, into a document of

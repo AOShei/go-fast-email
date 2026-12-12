@@ -117,6 +117,29 @@ func TestHTMLOnly(t *testing.T) {
 	}
 }
 
+// Without a dispatcher an embedded document is listed and not read: its
+// child.not_extracted is of severity warning (go-fast-core v0.8.0; it was
+// info), as content left out is never info.
+func TestChildNotExtractedIsAWarning(t *testing.T) {
+	msg := "From: a@example.com\nContent-Type: multipart/mixed; boundary=b\n\n--b\n\nText.\n" +
+		"--b\nContent-Type: text/html\n\n<b>hi</b>\n" +
+		"--b\nContent-Type: application/pdf\nContent-Disposition: attachment; filename=x.pdf\n\n%PDF\n--b--\n"
+	doc := extract(t, msg, nil)
+	if len(doc.Children) != 2 {
+		t.Fatalf("%d children", len(doc.Children))
+	}
+	for i, c := range doc.Children {
+		if len(c.Warnings) != 1 || c.Warnings[0].Code != gofastcore.WarnChildNotExtracted || c.Warnings[0].Severity != gofastcore.SeverityWarning {
+			t.Errorf("child %d: %+v, want one child.not_extracted of severity warning", i, c.Warnings)
+		}
+	}
+	// It is no error: the command's remarks, which count the warnings of
+	// severity error of a document and its embedded documents, are empty.
+	if note := doc.Remarks(); note != "" {
+		t.Errorf("remarks %q", note)
+	}
+}
+
 func hasChildWarning(d *gofastcore.Document, code string) bool {
 	for _, w := range d.Warnings {
 		if w.Code == code {
@@ -176,7 +199,9 @@ func TestInlineImages(t *testing.T) {
 		p := &doc.Parts[0]
 		want := []string{"heading: pictures", "paragraph: From: a@example.com\nAttachments: dot.png, att.png", "paragraph: Before.", "image: A grey field", "paragraph: After."}
 		if mode == gofastcore.ImagesNone {
-			want = append(want[:3], want[4])
+			// No image block; its description is kept as a note at
+			// its place (TestImageTextKeptWithImagesNone).
+			want[3] = "note: A grey field"
 		}
 		equal(t, "blocks", texts(p), want)
 		if len(doc.Children) != 2 {
@@ -191,6 +216,121 @@ func TestInlineImages(t *testing.T) {
 		}
 		if (mode == gofastcore.ImagesData) != bytes.Equal(b.Image.Data, png.Bytes()) {
 			t.Errorf("mode %v: %d bytes of data", mode, len(b.Image.Data))
+		}
+	}
+}
+
+// With ImagesNone a picture's description (Content-Description, the text
+// of the image block) is kept as a note of type attribute where the image
+// block would stand, once, with the image block's location and the header
+// field's name in Attrs["attribute"]. A picture without a description
+// gives no note, nor does an attached one, which gives no image block.
+// With images on, the blocks are as before.
+func TestImageTextKeptWithImagesNone(t *testing.T) {
+	var png bytes.Buffer
+	if err := pngenc.Encode(&png, image.NewGray(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.StdEncoding.EncodeToString(png.Bytes())
+	msg := "From: a@example.com\nSubject: pictures\nContent-Type: multipart/mixed; boundary=b\n\n" +
+		"--b\nContent-Type: text/plain\n\nBefore.\n" +
+		"--b\nContent-Type: image/png; name=\"plan.png\"\nContent-Disposition: inline\ncontent-description: =?utf-8?q?Plan_du_rez-de-chauss=C3=A9e?=\nContent-Transfer-Encoding: base64\n\n" + b64 + "\n" +
+		"--b\nContent-Type: text/plain\n\nBetween.\n" +
+		"--b\nContent-Type: image/png; name=\"bare.png\"\nContent-Disposition: inline\nContent-Transfer-Encoding: base64\n\n" + b64 + "\n" +
+		"--b\nContent-Type: image/png; name=\"empty.png\"\nContent-Disposition: inline\nContent-Description: \nContent-Transfer-Encoding: base64\n\n" + b64 + "\n" +
+		"--b\nContent-Type: text/plain\n\nAfter.\n" +
+		"--b\nContent-Type: image/png; name=\"att.png\"\nContent-Disposition: attachment\nContent-Description: An attached picture\nContent-Transfer-Encoding: base64\n\n" + b64 + "\n" +
+		"--b--\n"
+	head := []string{"heading: pictures", "paragraph: From: a@example.com\nAttachments: plan.png, bare.png, empty.png, att.png", "paragraph: Before."}
+
+	// Images on: as before, an image block each, no note.
+	on := extract(t, msg, nil)
+	equal(t, "images on", texts(&on.Parts[0]), append(head[:3:3],
+		"image: Plan du rez-de-chauss\u00e9e", "paragraph: Between.", "image: ", "image: ", "paragraph: After."))
+	picture := on.Parts[0].Blocks[3]
+	if picture.Kind != gofastcore.KindImage || picture.Loc.Length == 0 {
+		t.Fatalf("image block %+v", picture)
+	}
+
+	// ImagesNone: the description alone, as a note at the image's place.
+	none := extract(t, msg, &gofastcore.Options{Images: gofastcore.ImagesNone})
+	equal(t, "ImagesNone", texts(&none.Parts[0]), append(head[:3:3],
+		"note: Plan du rez-de-chauss\u00e9e", "paragraph: Between.", "paragraph: After."))
+	note := none.Parts[0].Blocks[3]
+	if note.Kind != gofastcore.KindNote || note.Image != nil || len(note.Attrs) != 2 ||
+		note.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteAttribute || note.Attrs["attribute"] != "Content-Description" {
+		t.Errorf("note %+v", note)
+	}
+	if note.Loc != picture.Loc {
+		t.Errorf("the note is at %+v, the image block at %+v", note.Loc, picture.Loc)
+	}
+	if note.Display != 0 || len(note.Spans) != 0 {
+		t.Errorf("note display %v, spans %+v", note.Display, note.Spans)
+	}
+	for _, b := range none.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindImage {
+			t.Errorf("an image block with ImagesNone: %+v", b)
+		}
+	}
+	// The embedded documents are the same in both.
+	if len(on.Children) != 4 || len(none.Children) != 4 {
+		t.Errorf("children: %d with images, %d without", len(on.Children), len(none.Children))
+	}
+
+	// A description longer than the bound is cut and counted the same
+	// way, whether it is the text of an image block or of the note.
+	long := strings.Replace(msg, "=?utf-8?q?Plan_du_rez-de-chauss=C3=A9e?=", strings.Repeat("word ", 1000), 1)
+	for _, mode := range []gofastcore.ImageMode{gofastcore.ImagesMeta, gofastcore.ImagesNone} {
+		doc := extract(t, long, &gofastcore.Options{Images: mode})
+		b := doc.Parts[0].Blocks[3]
+		if len(b.Text) == 0 || len(b.Text) > 4096 || !strings.HasPrefix(b.Text, "word word") {
+			t.Errorf("mode %v: %d bytes of description", mode, len(b.Text))
+		}
+		if !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+			t.Errorf("mode %v: no limit.exceeded for the description cut: %+v", mode, doc.Parts[0].Warnings)
+		}
+	}
+}
+
+// The pictures that carry no text of their own give no note with
+// ImagesNone: a picture of an Outlook message shown in its body, and a
+// contact's photo.
+func TestImagesNoneNoTextNoNote(t *testing.T) {
+	var png bytes.Buffer
+	if err := pngenc.Encode(&png, image.NewGray(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	card := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nPHOTO;ENCODING=b;TYPE=PNG:" + base64.StdEncoding.EncodeToString(png.Bytes()) + "\r\nEND:VCARD\r\n"
+	images := func(doc *gofastcore.Document) (n, notes int) {
+		for _, b := range doc.Parts[0].Blocks {
+			switch b.Kind {
+			case gofastcore.KindImage:
+				n++
+			case gofastcore.KindNote:
+				notes++
+			}
+		}
+		return
+	}
+	if n, _ := images(extract(t, card, nil)); n != 1 {
+		t.Fatalf("contact: %d image blocks with images on", n)
+	}
+	if n, notes := images(extract(t, card, &gofastcore.Options{Images: gofastcore.ImagesNone})); n != 0 || notes != 0 {
+		t.Errorf("contact with ImagesNone: %d image blocks, %d notes", n, notes)
+	}
+	data := outlookMessage()
+	for _, mode := range []gofastcore.ImageMode{gofastcore.ImagesMeta, gofastcore.ImagesNone} {
+		doc, err := gofastemail.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), &gofastcore.Options{Images: mode, Name: "m.msg"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkDoc(t, doc)
+		want := 1
+		if mode == gofastcore.ImagesNone {
+			want = 0
+		}
+		if n, notes := images(doc); n != want || notes != 0 {
+			t.Errorf("Outlook message, mode %v: %d image blocks, %d notes", mode, n, notes)
 		}
 	}
 }

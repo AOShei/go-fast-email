@@ -66,7 +66,8 @@ that begins with a header field is a message.
 message, and every HTML or RTF body is handed to `Options.Child` through
 `opts.ExtractChild` (with the exceptions below), and the result is
 appended to `Document.Children`. Without a `Child` function each is listed
-with its name and size and a `child.not_extracted` warning (an Outlook
+with its name and size and a `child.not_extracted` warning (severity
+warning: its content is left out; an Outlook
 attachment's data is then not read; its size is the stream's). The media
 type given to the dispatcher is the part's `Content-Type` value; for text
 it carries the charset parameter (`text/html; charset=iso-8859-1`), which
@@ -153,8 +154,13 @@ The JSON of an input of more than 1 MiB is written a part at a time
 whole first, in a buffer reused from one document to the next, which is
 faster for the many small messages of a batch. The bytes are the same.
 Only the documents go to standard output. A document with warnings of
-severity error is named on standard error with their codes. The exit
-status is 1 if an input could not be read, 2 for a usage error.
+severity error, its own or those of its embedded documents (an
+attachment that could not be read carries `child.failed` on the embedded
+document), is named on standard error with their codes
+(`mail.eml: warnings: child.failed`). The exit
+status is 1 if an input could not be read, 2 for a usage error; an
+attachment that could not be read, or is listed only, does not change
+it.
 
 | Flag | Effect |
 |---|---|
@@ -291,7 +297,7 @@ holds the transport headers Outlook keeps, `message-class` and
   does not give the blocks), and Outlook attachments of an image type
   left out of the attachment list (`PR_ATTACHMENT_HIDDEN`: pictures shown
   in the body), are `image` blocks at their
-  place, unless `Options.Images` is `ImagesNone`. The block's text is the
+  place, unless `Options.Images` is `ImagesNone` (below). The block's text is the
   `Content-Description`, `Attrs["name"]` the file name, `Image.ID`
   `cid:` and the `Content-ID` without its angle brackets
   (`PR_ATTACH_CONTENT_ID` for Outlook), the address an HTML body refers
@@ -302,6 +308,19 @@ holds the transport headers Outlook keeps, `message-class` and
   24 hex digits of the bytes' SHA-256. Then the pixel size read
   from the header of a PNG, JPEG or GIF, and with `ImagesData` the bytes.
   Each is an embedded document as well.
+
+  With `ImagesNone` there are no `image` blocks, and a picture's
+  description is kept, as go-fast-core has it for an image's alternative
+  text: a `note` where the `image` block would stand, with the same
+  location, its text the `Content-Description` (cut at the same 4,096
+  bytes), `Attrs["type"] = "attribute"` and `Attrs["attribute"] =
+  "Content-Description"`, the header field's name as RFC 2045 writes it.
+  A picture with no `Content-Description`, or an empty one, gives no
+  note. The `Content-Description` is the only text of a picture this
+  library reads: an Outlook attachment and a contact's photo or logo
+  have none, so they give nothing with `ImagesNone`; the `alt` of a
+  picture in an HTML body is read by the HTML child's extractor. The
+  pictures are embedded documents as with images on.
 - **multipart/related** (RFC 2387): the parts its root (the part the
   `start` parameter names, else the first) refers to by `cid:` in its
   HTML are the page's resources: extracted as embedded documents and not
@@ -523,7 +542,8 @@ order (a card nested in one, a vCard 2.1 `AGENT`, after it), gives:
 3. `NOTE`: paragraphs, as a calendar's DESCRIPTION.
 4. `PHOTO` and `LOGO` with inline data (base64, or a `data:` URI): an
    `image` block as a message's inline picture (ID from the bytes, pixel
-   size, the bytes with `ImagesData`, none with `ImagesNone`). Given by a
+   size, the bytes with `ImagesData`; no block with `ImagesNone`, and no
+   note either: a vCard gives a picture no text). Given by a
    URI: `input.external_reference`, and the URI in the attributes.
 
 Every other property (`uid`, `rev`, `prodid`, `version`, `key`, `n` when
