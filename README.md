@@ -28,7 +28,7 @@ also uses go-fast-html and go-fast-rtf.
 Markdown's figures are text's to within 3 MiB, but for two that vary from run to run: the base64 attachment's resident size with this release (347.8 MiB), and the HTML body's (heap 1,634.4 to 1,644.3 MiB, resident 1,893.7 to 1,838.8 MiB). The HTML body is read by go-fast-html, whose own memory is most of it. On the 7,551 messages above nothing changes: the median peak resident size of 10 runs is 22.0 MB with v0.12.0 and 22.4 MB with this release with one worker, 45.0 and 42.9 MB with 24.
 
 **Status: v0.12.0 (2026-12-10), on go-fast-core v0.6.4 (schema 0.4).** The changes are in
-[`CHANGELOG.md`](CHANGELOG.md).
+[`CHANGELOG.md`](CHANGELOG.md). Changes not yet released are in [`changelog.d`](changelog.d), one file for each.
 
 | Format | State |
 |---|---|
